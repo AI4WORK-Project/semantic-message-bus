@@ -1,0 +1,49 @@
+package eu.ai4work.semantic.config;
+
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Runtime configuration, supplied through environment variables / ConfigMaps
+ * (spec SEM-01 §7). Semantic artefacts are <em>not</em> configured here: they
+ * are read from {@link #artefactsDir()}, which is baked into the image or
+ * mounted from a versioned ConfigMap, and pinned per release (S10).
+ */
+public record PipelineConfig(
+        String applicationId,
+        String bootstrapServers,
+        Path artefactsDir,
+        String pipelineVersion,
+        int adminPort,
+        int streamThreads,
+        String processingGuarantee,
+        String autoOffsetReset,
+        String stateDir,
+        boolean prettyJsonLd) {
+
+    public static final String ENV_PREFIX = "SEMBUS_";
+
+    public static PipelineConfig fromEnv(Map<String, String> env) {
+        return new PipelineConfig(
+                get(env, "APPLICATION_ID", "ai4work-semantic-bus"),
+                get(env, "BOOTSTRAP_SERVERS", "localhost:9092"),
+                Path.of(get(env, "ARTEFACTS_DIR", "/artefacts")),
+                get(env, "PIPELINE_VERSION", Optional.ofNullable(
+                        PipelineConfig.class.getPackage().getImplementationVersion()).orElse("dev")),
+                Integer.parseInt(get(env, "ADMIN_PORT", "8080")),
+                Integer.parseInt(get(env, "STREAM_THREADS", "1")),
+                // At-least-once is sufficient by design (S7/§8.3): mapping is
+                // deterministic and IRIs are content-derived, so duplicates
+                // converge on the same individuals instead of accumulating.
+                get(env, "PROCESSING_GUARANTEE", "at_least_once"),
+                get(env, "AUTO_OFFSET_RESET", "latest"),
+                get(env, "STATE_DIR", "/tmp/kafka-streams"),
+                Boolean.parseBoolean(get(env, "JSONLD_PRETTY", "true")));
+    }
+
+    private static String get(Map<String, String> env, String key, String fallback) {
+        String value = env.get(ENV_PREFIX + key);
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+}

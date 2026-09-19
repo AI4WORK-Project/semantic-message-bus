@@ -1,0 +1,10 @@
+{
+  "replenishments": [
+    { "start_time": "2026-07-09T11:30:00", "trigger_order_id": 15, "box": "box_A", "drawer": 3 }
+  ],
+  "operator_order_lists": { "op_1": [15] },
+  "orders": [ { "due_date": "2026-07-09T14:00:00", "box_type": "box_A", "order_id": 15 } ],
+  "boxes": [ { "size": { "depth": 150, "height": 200, "width": 300 }, "type": "box_A" } ],
+  "operators": ["op_1"],
+  "schedule_date": "2026-07-09"
+}

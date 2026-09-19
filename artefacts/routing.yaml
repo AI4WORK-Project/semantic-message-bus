@@ -1,0 +1,25 @@
+# =====================================================================
+# Routing registry — which source topics the semantic layer processes,
+# and with which artefacts.  Spec SEM-01 §4.2 (S14: topics absent from
+# this file are never subscribed, so the layer cannot disturb a flow it
+# was not configured for).
+#
+# Format is the one proposed in §4.2 (Q2).  `mapping` may point either
+# at the YARRRML source — in which case the sibling compiled
+# `*.rml.ttl` is loaded — or directly at compiled RML Turtle.
+# =====================================================================
+version: 1
+
+defaults:
+  deadLetterTopic: semantic.dead-letter
+  context: context/ai4work.context.jsonld
+
+routes:
+  - id: manufacturing-schedule
+    description: FBK packaging scheduler output mapped to MSWS (S15, Annex A)
+    sourceTopic: mfg.schedule.output
+    mapping: mappings/msws/schedule.yarrrml.yml
+    shapes: shapes/msws/schedule.shapes.ttl
+    semanticTopic: mfg.schedule.output.semantic
+    deadLetterTopic: semantic.dead-letter
+    enabled: true

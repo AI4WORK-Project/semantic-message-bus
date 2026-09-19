@@ -1,0 +1,41 @@
+# Defaults for the AI4Work semantic bus pipeline (spec SEM-01 §7).
+# Q11 (deployment sizing) is intentionally left conservative here.
+
+image:
+  repository: ai4work/semantic-bus-pipeline
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+# Instance count must not exceed the partition count of the busiest source
+# topic (§7); Kafka Streams assigns partitions across instances itself.
+replicaCount: 1
+
+kafka:
+  bootstrapServers: "kafka:9092"
+  autoOffsetReset: "latest"
+  processingGuarantee: "at_least_once"
+
+streamThreads: 1
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: "768Mi"
+  limits:
+    cpu: "2"
+    memory: "1536Mi"
+
+adminPort: 8080
+
+# Artefacts are pinned per release (S10). "baked" assumes the image already
+# contains /artefacts (this chart's default Dockerfile does); "configMap"
+# mounts a versioned ConfigMap instead, built from the same artefacts tree
+# by CI, for environments that redeploy artefacts without rebuilding the image.
+artefacts:
+  source: baked   # baked | configMap
+  configMapName: ""
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

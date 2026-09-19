@@ -1,0 +1,30 @@
+# =====================================================================
+# SWS — Shared Work Space (core) ontology
+#
+#  PLACEHOLDER ARTEFACT.  Owned by TTS (D4.1/D4.3); out of scope for
+#  SEM-01 (spec §1).  This file contains only the minimal subset of
+#  terms referenced by the manufacturing demonstrator (spec Annex A),
+#  so that the pipeline, its mappings and its shapes can be built and
+#  tested before the authoritative ontology is delivered.
+#
+#  Replace wholesale with the TTS artefact; do not extend here.
+# =====================================================================
+@prefix sws:   <https://ontology.ai4work.eu/sws#> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+
+<https://ontology.ai4work.eu/sws> a owl:Ontology ;
+    rdfs:label "AI4Work Shared Work Space ontology (placeholder subset)" ;
+    owl:versionInfo "0.1.0-placeholder" .
+
+sws:Actor        a owl:Class ; rdfs:label "Actor" .
+sws:HumanActor   a owl:Class ; rdfs:label "Human actor" ; rdfs:subClassOf sws:Actor .
+sws:RobotActor   a owl:Class ; rdfs:label "Robot actor" ; rdfs:subClassOf sws:Actor .
+sws:Task         a owl:Class ; rdfs:label "Task" .
+
+sws:assignedTo   a owl:ObjectProperty ; rdfs:label "assigned to" ;
+    rdfs:domain sws:Task ; rdfs:range sws:Actor .
+
+sws:hasStartTime a owl:DatatypeProperty ; rdfs:label "has start time" ;
+    rdfs:domain sws:Task ; rdfs:range xsd:dateTime .

@@ -1,0 +1,56 @@
+# =====================================================================
+# MSWS — Manufacturing Shared Work Space ontology
+#
+#  PLACEHOLDER ARTEFACT.  Owned by TTS (D4.1/D4.3); out of scope for
+#  SEM-01 (spec §1).  Minimal subset covering the FBK scheduler
+#  demonstrator (spec Annex A) so the mapping and shapes can be
+#  authored and tested.  Spec line 400 requires every property name
+#  below to be verified against the authoritative msws.ttl before the
+#  mapping is considered final.
+# =====================================================================
+@prefix msws:  <https://ontology.ai4work.eu/msws#> .
+@prefix sws:   <https://ontology.ai4work.eu/sws#> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+
+<https://ontology.ai4work.eu/msws> a owl:Ontology ;
+    rdfs:label "AI4Work Manufacturing Shared Work Space ontology (placeholder subset)" ;
+    owl:imports <https://ontology.ai4work.eu/sws> ;
+    owl:versionInfo "0.1.0-placeholder" .
+
+# --- actors ----------------------------------------------------------
+msws:FillOperator a owl:Class ; rdfs:label "Fill operator" ;
+    rdfs:subClassOf sws:HumanActor .
+
+# --- packaging -------------------------------------------------------
+msws:PackagingBoxType a owl:Class ; rdfs:label "Packaging box type" .
+msws:BoxShape         a owl:Class ; rdfs:label "Box shape" .
+msws:PackagingOrder   a owl:Class ; rdfs:label "Packaging order" .
+
+msws:hasBoxShape    a owl:ObjectProperty ; rdfs:domain msws:PackagingBoxType ; rdfs:range msws:BoxShape .
+msws:hasWidth       a owl:DatatypeProperty ; rdfs:domain msws:BoxShape ; rdfs:range xsd:integer .
+msws:hasHeight      a owl:DatatypeProperty ; rdfs:domain msws:BoxShape ; rdfs:range xsd:integer .
+msws:hasDepth       a owl:DatatypeProperty ; rdfs:domain msws:BoxShape ; rdfs:range xsd:integer .
+
+msws:hasOrderID     a owl:DatatypeProperty ; rdfs:domain msws:PackagingOrder ; rdfs:range xsd:integer .
+msws:hasDueDate     a owl:DatatypeProperty ; rdfs:domain msws:PackagingOrder ; rdfs:range xsd:dateTime .
+msws:hasPackagingBox a owl:ObjectProperty ; rdfs:domain msws:PackagingOrder ; rdfs:range msws:PackagingBoxType .
+
+# --- tasks -----------------------------------------------------------
+msws:FillingTask    a owl:Class ; rdfs:label "Filling task" ; rdfs:subClassOf sws:Task .
+msws:ReplenishTask  a owl:Class ; rdfs:label "Replenish task" ; rdfs:subClassOf sws:Task .
+
+msws:fillsOrder     a owl:ObjectProperty ; rdfs:domain msws:FillingTask ; rdfs:range msws:PackagingOrder .
+msws:waitsForTask   a owl:ObjectProperty ; rdfs:domain sws:Task ; rdfs:range sws:Task .
+msws:hasDrawerID    a owl:DatatypeProperty ; rdfs:domain msws:ReplenishTask ; rdfs:range xsd:integer .
+msws:replenishWith  a owl:ObjectProperty ; rdfs:domain msws:ReplenishTask ; rdfs:range msws:PackagingBoxType .
+msws:hasStartTime   a owl:DatatypeProperty ; rdfs:subPropertyOf sws:hasStartTime ;
+    rdfs:domain sws:Task ; rdfs:range xsd:dateTime .
+
+# --- schedule --------------------------------------------------------
+# Not named in D4.2; introduced here so the schedule date carried at the
+# root of the scheduler payload is not lost.  See docs/findings.md F2.
+msws:PackagingSchedule a owl:Class ; rdfs:label "Packaging schedule" .
+msws:hasScheduleDate   a owl:DatatypeProperty ;
+    rdfs:domain msws:PackagingSchedule ; rdfs:range xsd:date .

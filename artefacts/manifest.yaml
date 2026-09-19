@@ -1,0 +1,8 @@
+# Versions of the semantic artefacts in this tree.  A pipeline release
+# pins exactly one of these (S10); the values below travel with every
+# record the pipeline produces (S11, §4.3 headers) and are reported on
+# the pipeline's /artefacts endpoint (P0 exit criterion).
+artefactsVersion: 0.1.0
+ontologyVersion: 0.1.0-placeholder
+mappingsVersion: 0.1.0
+shapesVersion: 0.1.0

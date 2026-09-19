@@ -1,0 +1,140 @@
+# AI4Work Semantic Bus
+
+Implementation of **SEM-01 — Semantic Enhancement of the AI4Work Kafka
+Message Bus** (AI4Work, GA 101135990): a Kafka Streams application that maps
+messages on existing topics to ontology-typed JSON-LD, validates them with
+SHACL, and publishes conformant events to a new semantic topic — quarantining
+anything non-conformant, with a full validation report, to a dead-letter
+topic. Original topics and their consumers are never touched.
+
+See [SEM-01_Kafka_Semantic_Enhancement_spec.md](docs/SEM-01_Kafka_Semantic_Enhancement_spec.md)
+for the full specification this repository implements, and
+[docs/findings.md](docs/findings.md) for gaps discovered during
+implementation (unmapped fields, placeholder ontology terms) that need an
+owner decision before pilot use.
+
+## Status
+
+Phase **P1 — Validation core on the manufacturing case** is complete and
+verified end to end against a real Kafka broker: a real scheduler message
+produces conformant, idiomatic JSON-LD with stable, content-derived IRIs on
+the semantic topic, and a deliberately malformed message is quarantined on
+the dead-letter topic with a SHACL report naming the violated constraints.
+
+The ontologies in [artefacts/ontologies/](artefacts/ontologies/) are a
+**minimal placeholder subset** (TTS's D4.1 deliverable is out of scope for
+this repository — see spec §1) sufficient to build and test the pipeline.
+Replace them wholesale once the authoritative `msws.ttl`/`sws.ttl` land; see
+[docs/findings.md](docs/findings.md) F3.
+
+## Repository layout
+
+```
+artefacts/          Ontologies, RML mappings, SHACL shapes, routing registry (S13)
+  ontologies/        Placeholder SWS/MSWS subset (F3) — replace with TTS's D4.1 deliverable
+  mappings/          YARRRML source (authored) + compiled RML Turtle (loaded by the pipeline)
+  shapes/            SHACL shapes per mapped domain
+  context/           JSON-LD @context used to compact the pipeline's output
+  routing.yaml       Topic -> artefact bindings (S14): topics not listed here are never touched
+  manifest.yaml      Pinned artefact versions for this release (S10)
+  tests/manufacturing/  Sample payloads used by the pipeline's unit tests
+pipeline/            The Kafka Streams application (Java 21, Maven)
+deploy/
+  helm/semantic-bus/  Helm chart for Kubernetes deployment
+  kafka-connect/       Placeholder for the optional knowledge-graph sink (P4)
+docs/
+  adr/                Architecture decision records
+  runbooks/           Operational runbooks (replay, rolling upgrade)
+  findings.md         Gaps and decisions discovered during implementation
+tools/
+  compile-mappings.sh  YARRRML -> RML compiler (and CI staleness check)
+docker-compose.yml    Local single-broker dev/demo stack
+Dockerfile            Multi-stage build: Maven -> minimal JRE runtime image
+```
+
+## Building
+
+Requires Docker (build and tests run in containers; no local JDK/Maven
+needed). A JDK 21 + Maven 3.9 toolchain works identically if you have one.
+
+```bash
+# Compile the YARRRML mappings to RML (only needed after editing a .yarrrml.yml)
+./tools/compile-mappings.sh
+
+# Build and run the test suite (manufacturing case, routing registry, topology)
+docker run --rm -v "$PWD":/repo -w /repo/pipeline maven:3.9-eclipse-temurin-21 mvn -B test
+
+# Package the shaded application jar
+docker run --rm -v "$PWD":/repo -w /repo/pipeline maven:3.9-eclipse-temurin-21 mvn -B -DskipTests package
+
+# Build the runtime container image
+docker build -t ai4work/semantic-bus-pipeline:dev .
+```
+
+## Running locally
+
+```bash
+docker compose up --build -d
+
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --create --topic mfg.schedule.output
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --create --topic mfg.schedule.output.semantic
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:9092 --create --topic semantic.dead-letter
+
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 --topic mfg.schedule.output \
+  < <(tr -d '\n' < artefacts/tests/manufacturing/valid-schedule.json)
+
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic mfg.schedule.output.semantic --from-beginning
+
+curl localhost:8080/artefacts   # pinned artefact versions and wired routes (P0 exit criterion)
+curl localhost:8080/metrics     # Prometheus metrics (§8.4)
+```
+
+## Deploying
+
+```bash
+helm install semantic-bus deploy/helm/semantic-bus \
+  --set image.repository=<registry>/ai4work/semantic-bus-pipeline \
+  --set image.tag=<version> \
+  --set kafka.bootstrapServers=<cluster-bootstrap>:9092
+```
+
+See [deploy/helm/semantic-bus/values.yaml](deploy/helm/semantic-bus/values.yaml)
+for all configuration knobs (Q11 — deployment sizing is left conservative and
+should be tuned per §8.1 benchmarking before pilot use).
+
+## Onboarding a new source topic
+
+1. Author a YARRRML mapping under `artefacts/mappings/<domain>/` and SHACL
+   shapes under `artefacts/shapes/<domain>/` (spec §4.1, §5.1).
+2. Run `./tools/compile-mappings.sh` to produce the RML Turtle.
+3. Add a route to `artefacts/routing.yaml` (spec §4.2). A topic absent from
+   this file is never subscribed (S14) — this is the only step that changes
+   what the pipeline touches.
+4. Add sample payloads under `artefacts/tests/<domain>/` and a test exercising
+   them (see `ManufacturingCaseTest` for the pattern).
+5. Bump `artefacts/manifest.yaml` and redeploy (S10 — no hot reload).
+
+## Key design decisions
+
+The full decisions log is spec §3 (S1–S15); the ones most visible in the code:
+
+- **Declarative mapping (S3):** the pipeline contains no per-domain mapping
+  code. `RmlMappingEngine` executes whatever RML the route points at.
+- **No reasoning on the hot path (S4):** `ShapeValidator` does cardinality/
+  datatype/class-membership SHACL only; the optional knowledge-graph layer
+  (not yet implemented — P4) is where materialisation happens.
+- **Deterministic, replay-stable IRIs, no blank nodes (S7):** enforced both by
+  the mapping's subject-map templates and, defensively, by
+  `OutputInvariants.requireNoBlankNodes`.
+- **Dead-letter with full report (S9):** `DeadLetterEnvelope` carries the
+  original payload, the mapped JSON-LD (if mapping succeeded), the failing
+  stage, and the SHACL report in Turtle — enough to fix and replay without
+  re-reading the source topic.
+- **Versioned redeployment, not hot reload (S10):** `ArtefactManifest` is
+  loaded once at startup; there is no code path that re-reads an artefact
+  while the process runs.

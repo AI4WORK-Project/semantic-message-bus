@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ai4work-semantic-bus
+description: SEM-01 Kafka Streams semantic enrichment pipeline (AI4Work GA 101135990)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

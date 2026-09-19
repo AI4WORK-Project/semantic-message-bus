@@ -1,0 +1,8 @@
+{
+  "schedule_date": "2026-07-09",
+  "operators": ["op_2"],
+  "boxes": [ { "type": "box_B", "size": { "width": 300, "depth": 150 } } ],
+  "orders": [ { "order_id": 16, "box_type": "box_B", "due_date": "tomorrow afternoon" } ],
+  "operator_order_lists": { "op_2": [16] },
+  "replenishments": []
+}

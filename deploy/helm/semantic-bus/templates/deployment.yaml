@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "semantic-bus.fullname" . }}
+  labels:
+    {{- include "semantic-bus.labels" . | nindent 4 }}
+spec:
+  # §7: instance count <= partition count of the busiest source topic.
+  # This chart does not enforce that automatically; set replicaCount deliberately.
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "semantic-bus.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "semantic-bus.selectorLabels" . | nindent 8 }}
+      annotations:
+        {{- toYaml .Values.podAnnotations | nindent 8 }}
+    spec:
+      containers:
+        - name: pipeline
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: admin
+              containerPort: {{ .Values.adminPort }}
+          env:
+            - name: SEMBUS_APPLICATION_ID
+              value: {{ include "semantic-bus.fullname" . | quote }}
+            - name: SEMBUS_BOOTSTRAP_SERVERS
+              value: {{ .Values.kafka.bootstrapServers | quote }}
+            - name: SEMBUS_AUTO_OFFSET_RESET
+              value: {{ .Values.kafka.autoOffsetReset | quote }}
+            - name: SEMBUS_PROCESSING_GUARANTEE
+              value: {{ .Values.kafka.processingGuarantee | quote }}
+            - name: SEMBUS_STREAM_THREADS
+              value: {{ .Values.streamThreads | quote }}
+            - name: SEMBUS_ADMIN_PORT
+              value: {{ .Values.adminPort | quote }}
+            - name: SEMBUS_PIPELINE_VERSION
+              value: {{ .Values.image.tag | quote }}
+          {{- if eq .Values.artefacts.source "configMap" }}
+            - name: SEMBUS_ARTEFACTS_DIR
+              value: /artefacts-mounted
+          volumeMounts:
+            - name: artefacts
+              mountPath: /artefacts-mounted
+              readOnly: true
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: admin }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: admin }
+            initialDelaySeconds: 15
+            periodSeconds: 15
+      {{- if eq .Values.artefacts.source "configMap" }}
+      volumes:
+        - name: artefacts
+          configMap:
+            name: {{ .Values.artefacts.configMapName | default (printf "%s-artefacts" (include "semantic-bus.fullname" .)) }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

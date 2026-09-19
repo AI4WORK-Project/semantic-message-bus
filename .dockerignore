@@ -1,0 +1,4 @@
+pipeline/target/
+.git/
+.idea/
+*.md

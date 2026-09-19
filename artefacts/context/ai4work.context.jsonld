@@ -1,0 +1,8 @@
+{
+  "@context": {
+    "msws": "https://ontology.ai4work.eu/msws#",
+    "sws":  "https://ontology.ai4work.eu/sws#",
+    "d":    "https://data.ai4work.eu/",
+    "xsd":  "http://www.w3.org/2001/XMLSchema#"
+  }
+}
