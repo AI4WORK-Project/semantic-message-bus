@@ -7,6 +7,10 @@ SHACL, and publishes conformant events to a new semantic topic — quarantining
 anything non-conformant, with a full validation report, to a dead-letter
 topic. Original topics and their consumers are never touched.
 
+**→ [docs/GUIDE.md](docs/GUIDE.md) — how to run it, use it, and extend it**
+(add SHACL constraints, map new fields, onboard a new source topic). This
+README is the quick reference; the guide is the how-to.
+
 See [SEM-01_Kafka_Semantic_Enhancement_spec.md](docs/SEM-01_Kafka_Semantic_Enhancement_spec.md)
 for the full specification this repository implements, and
 [docs/findings.md](docs/findings.md) for gaps discovered during
