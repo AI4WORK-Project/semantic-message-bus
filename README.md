@@ -111,6 +111,12 @@ See [deploy/helm/semantic-bus/values.yaml](deploy/helm/semantic-bus/values.yaml)
 for all configuration knobs (Q11 — deployment sizing is left conservative and
 should be tuned per §8.1 benchmarking before pilot use).
 
+**→ [docs/PRODUCTION.md](docs/PRODUCTION.md)** — publishing a real image,
+securing the Kafka connection (mTLS/SASL), sizing and spreading replicas,
+PodDisruptionBudget/NetworkPolicy/ServiceMonitor, and a safe rolling-upgrade
+procedure. `deploy/helm/semantic-bus/values-production.yaml` is the
+matching values overlay.
+
 ## Onboarding a new source topic
 
 1. Author a YARRRML mapping under `artefacts/mappings/<domain>/` and SHACL

@@ -1,6 +1,7 @@
 package eu.ai4work.semantic.app;
 
 import eu.ai4work.semantic.config.ArtefactManifest;
+import eu.ai4work.semantic.config.KafkaClientProperties;
 import eu.ai4work.semantic.config.PipelineConfig;
 import eu.ai4work.semantic.observability.AdminServer;
 import eu.ai4work.semantic.observability.PipelineMetrics;
@@ -49,7 +50,15 @@ public final class Main {
         Topology topology = topologyBuilder.build(registry);
         LOG.info("Topology:\n{}", topology.describe());
 
-        KafkaStreams streams = new KafkaStreams(topology, streamsProperties(config));
+        Properties streamsProperties = streamsProperties(config);
+        // Security (mTLS/SASL) and any other client tuning the operator needs
+        // is layered on top here, not hard-coded as named SEMBUS_* variables —
+        // see KafkaClientProperties. Takes precedence over the base properties
+        // above, so e.g. SEMBUS_KAFKA_BOOTSTRAP_SERVERS can override
+        // SEMBUS_BOOTSTRAP_SERVERS if an operator ever needs that escape hatch.
+        streamsProperties.putAll(KafkaClientProperties.fromEnv(System.getenv()));
+
+        KafkaStreams streams = new KafkaStreams(topology, streamsProperties);
         streams.setUncaughtExceptionHandler(throwable -> {
             LOG.error("Uncaught Kafka Streams exception; replacing the thread and continuing", throwable);
             // A crash here must not take the whole application down: the design's
