@@ -84,3 +84,55 @@ Kafka 5.0 default-flip. It only affects global-store/KTable processing,
 which this topology does not use (no global tables, no joins) — left at the
 framework default and noted here so it isn't mistaken for an unaddressed
 warning later.
+
+## F5 — JSON-LD serialization, not SHACL validation, is the throughput bottleneck
+
+**Status:** open, needs attention before the shapes get more validation logic.
+
+The [P2 benchmark](benchmarks/P2-manufacturing-shapes-2026-09-21.md) on the
+real manufacturing mapping and shapes found `JsonLdSerializer` costing
+6–10× what `RmlMappingEngine.map` costs and 10–60× what `ShapeValidator.validate`
+costs, at every graph size tested. Spec §8.1 anticipated SHACL as the risk
+("published benchmarks put non-trivial shape sets in the
+hundreds-of-milliseconds range... incremental validation in Jena is still
+work in progress") — on this evidence, that risk didn't materialize, and a
+different one did instead.
+
+Likely cause: `JsonLdSerializer` round-trips the graph through N-Quads text
+(Jena write → Titanium `fromRdf`/`compact` reparse) plus a full tree walk for
+the canonical ordering (spec §8.3). None of that is inherent to JSON-LD as a
+format.
+
+**Action:** before spending effort on shape/mapping optimization for
+throughput reasons, profile and optimize `JsonLdSerializer` first — it's
+where the time actually goes. Binary RDF (spec Q14, Jelly) is one option
+already named in the spec; a more direct RDF→JSON-LD path that avoids the
+double parse is another, unexplored one.
+
+## F6 — Per-thread throughput degraded with more threads in the P2 benchmark
+
+**Status:** open, unresolved, needs profiling on dedicated hardware.
+
+The same benchmark's concurrent run (each thread with its own independent
+engine instances, exactly as the real topology does — see
+`SemanticTopologyBuilder`) showed aggregate throughput *falling* as thread
+count rose: ~593/sec at 1 thread → ~311/sec at 8 threads, not merely
+flattening. Spec §4.1 relies on stages 2–3 being "stateless and
+deterministic per record... allows horizontal scaling by partition" — the
+statelessness held (no shared mutable state was introduced), but the
+scaling didn't.
+
+The benchmark report is explicit that this was measured on a laptop sharing
+CPUs with Docker Desktop and everything else running on the machine, not a
+dedicated host — so host contention is a real, unruled-out explanation, not
+just a caveat. A concrete alternative hypothesis (untested here): RDF4J,
+Jena, and/or Titanium may hold static/shared state (interned IRIs, a shared
+document loader or context cache) that serializes concurrent calls even
+across independently-constructed engine instances.
+
+**Action:** re-run `tools/run-benchmark.sh --threads=N` on dedicated,
+quiet multi-core hardware, ideally under async-profiler/JFR, before this
+finding is used to inform `SEMBUS_STREAM_THREADS` or `replicaCount` sizing
+in [docs/PRODUCTION.md](PRODUCTION.md). If it reproduces there, the
+horizontal-scaling premise in spec §4.1 needs revisiting, not just a config
+change.

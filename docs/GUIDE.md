@@ -183,7 +183,16 @@ constraint** to a shape that already exists, and **adding a whole new mapped
 field, domain, or source topic**. Neither ever touches Java code — that's
 the point of S3/S14: mapping and validation are data, not logic.
 
+Onboarding an entirely new producer or building a consumer of the output
+are their own audiences with their own concerns beyond what's here — see
+[docs/adding-producers.md](adding-producers.md) and
+[docs/adding-consumers.md](adding-consumers.md).
+
 ### 3.1 Adding or tightening a SHACL constraint
+
+See [docs/semantic-validations.md](semantic-validations.md) for the full
+constraint cookbook (numeric ranges, enums, patterns, testing discipline)
+beyond the quick recipe below.
 
 Constraints live in `artefacts/shapes/<domain>/<name>.shapes.ttl`, one
 `sh:NodeShape` per ontology class, targeted with `sh:targetClass`. v1 scope

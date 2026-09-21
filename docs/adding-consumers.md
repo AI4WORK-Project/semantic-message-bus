@@ -1,0 +1,163 @@
+# Adding a consumer
+
+For a team that wants to build something on top of a semantic topic — not
+for adding a new source topic to be enriched (that's
+[adding-producers.md](adding-producers.md)) and not for the pipeline's own
+internal test consumers (that's [GUIDE.md](GUIDE.md)).
+
+## Which topic to subscribe to
+
+Look up the route in `artefacts/routing.yaml`, or ask the running pipeline
+directly:
+
+```bash
+curl http://<pipeline-host>:8080/artefacts
+```
+
+Every enabled route lists its `semanticTopic`. For the manufacturing case
+today, that's `mfg.schedule.output.semantic`. **Do not subscribe to the
+original source topic expecting semantic content** — `mfg.schedule.output`
+still carries the producer's native, un-enriched format, untouched (spec
+S14), and always will.
+
+## What you'll receive
+
+**Key:** identical to the source record's key — if you were relying on
+Kafka's partitioning/ordering guarantees on the original topic, they hold
+here too.
+
+**Value:** a JSON-LD document, always shaped the same way regardless of how
+many individuals the event contains:
+
+```json
+{
+  "@context": { "msws": "https://ontology.ai4work.eu/msws#", "d": "https://data.ai4work.eu/", ... },
+  "@graph": [
+    { "@id": "d:order/15", "@type": "msws:PackagingOrder", "msws:hasOrderID": {"@value": "15", "@type": "xsd:integer"}, ... },
+    { "@id": "d:operator/op_1", "@type": ["msws:FillOperator", "sws:HumanActor"] },
+    ...
+  ]
+}
+```
+
+Every node has an `@id` (globally unique, content-derived — see
+[Identity](#identity-you-can-rely-on) below) and at least one `@type`. Nodes
+and their properties are in a **fixed canonical order** (sorted by `@id`,
+`@id`/`@type` keys first) — don't write code that depends on array/message
+ordering matching the source payload's order, and do expect byte-identical
+output if the same source event is reprocessed.
+
+**Headers** — read these before you read the body:
+
+| Header | Use it to... |
+|---|---|
+| `ai4work.route.id` | Confirm which route produced this (useful if you ever consume more than one semantic topic with shared handling code) |
+| `ai4work.ontology.version` / `.mapping.version` / `.shapes.version` | Detect a version change and branch your parsing logic if you need to support a transition window (see [Handling version changes](#handling-version-changes)) |
+| `ai4work.pipeline.version` | Debugging/support — which pipeline release produced this record |
+| `ai4work.source.topic` / `.partition` / `.offset` | Trace back to the exact original record if you ever need to cross-reference the raw payload |
+
+Full header name constants:
+[`SemanticHeaders.java`](../pipeline/src/main/java/eu/ai4work/semantic/model/SemanticHeaders.java).
+
+## Delivery semantics you can rely on
+
+- **At-least-once.** You may see the same event more than once (spec §8.3)
+  — a rebalance, a retry, a replay after a dead-letter fix can all cause it.
+- **Idempotent by construction.** Every individual's `@id` is derived
+  deterministically from message content (S7) — reprocessing the same
+  source event produces the *same* IRIs and the *same* JSON-LD, byte for
+  byte. If your consumer's own storage keys on `@id` (e.g. upserts into a
+  database keyed by IRI), duplicates are harmless without any dedup logic
+  of your own.
+- **No ordering guarantee across keys**, same as any Kafka topic — ordering
+  is only guaranteed per partition/key, exactly as it was on the source
+  topic.
+
+## Identity you can rely on
+
+Every `@id` is a stable, global IRI — not a message-local reference (S7/S8).
+The same real-world entity (an order, an operator, a task) gets the same
+`@id` every time it appears, in every message, across every event it's
+mentioned in. This is what makes it safe to:
+
+- Accumulate history across events (e.g., build a per-operator task list by
+  keying on `d:operator/op_1` across many messages).
+- Cross-reference an entity mentioned in two different events without a
+  join key of your own.
+
+IRIs are **names, not URLs** — nothing dereferences them over HTTP, and you
+shouldn't try to either (spec §4.4).
+
+## Handling version changes
+
+A rolling upgrade can briefly produce a mix of old- and new-version records
+across partitions (S10/S11) — this is by design, not a bug to work around.
+If your consumer cares:
+
+- Read `ai4work.ontology.version` / `.mapping.version` / `.shapes.version`
+  and branch if you need to handle two shapes of the same class
+  differently during a transition.
+- If you don't branch, the safe default is to **ignore properties/types you
+  don't recognize** rather than fail on them — an additive ontology change
+  (a new optional property) should never break an existing consumer that
+  wasn't updated for it.
+- Coordinate the actual cutover with whoever owns the pipeline (per
+  [CONTRIBUTING.md](../CONTRIBUTING.md)) before a mapping/shapes change that
+  removes or renames something you depend on — that's exactly what the
+  project's regular coordination channels are for (S12).
+
+## If a message you expected never arrives
+
+It may have failed validation. Check the route's dead-letter topic
+(`deadLetterTopic` in `routing.yaml`, `semantic.dead-letter` by default,
+shared across routes unless overridden) for the same `ai4work.source.*`
+provenance headers you'd expect on the semantic topic. See
+[docs/runbooks/dead-letter-replay.md](runbooks/dead-letter-replay.md) for
+how to read the envelope and what happens once it's fixed and replayed.
+
+## Example: a minimal consumer (Java)
+
+```java
+Properties props = new Properties();
+props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "kafka:9092");
+props.put(ConsumerConfig.GROUP_ID_CONFIG, "my-consumer-group");
+props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
+props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
+
+try (KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props)) {
+    consumer.subscribe(List.of("mfg.schedule.output.semantic"));
+    while (true) {
+        for (ConsumerRecord<byte[], byte[]> record : consumer.poll(Duration.ofSeconds(1))) {
+            String ontologyVersion = header(record, "ai4work.ontology.version");
+            JsonObject doc = Json.createReader(new ByteArrayInputStream(record.value())).readObject();
+            for (JsonValue node : doc.getJsonArray("@graph")) {
+                // handle each typed individual — @id, @type, and its properties
+            }
+        }
+    }
+}
+```
+
+Use whatever JSON-LD or plain-JSON library fits your stack; nothing about
+the contract requires a JSON-LD-aware parser if you only need specific
+fields — the document is valid JSON either way, and the `@context` is
+always present if you do want to expand/compact it with one.
+
+## Testing your consumer locally
+
+Bring up the local dev stack ([GUIDE.md §1.2](GUIDE.md#12-local-dev-stack-fastest-way-to-see-it-work)),
+produce the real sample payload, and point your consumer at
+`mfg.schedule.output.semantic`:
+
+```bash
+docker compose up --build -d
+# create topics, then:
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server localhost:9092 --topic mfg.schedule.output \
+  < <(tr -d '\n' < artefacts/tests/manufacturing/valid-schedule.json)
+```
+
+Your consumer should see one JSON-LD event with the `@graph` shown at the
+top of this document. Try `invalid-schedule.json` too, to confirm your
+consumer correctly sees *nothing* on the semantic topic for a message that
+fails validation (it lands on the dead-letter topic instead).

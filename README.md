@@ -7,14 +7,24 @@ SHACL, and publishes conformant events to a new semantic topic — quarantining
 anything non-conformant, with a full validation report, to a dead-letter
 topic. Original topics and their consumers are never touched.
 
-**→ [docs/GUIDE.md](docs/GUIDE.md) — how to run it, use it, and extend it**
-(add SHACL constraints, map new fields, onboard a new source topic). This
-README is the quick reference; the guide is the how-to.
+**Start here, by what you're trying to do:**
+
+| I want to... | Read |
+|---|---|
+| Understand what's actually built | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Run it, use it, or extend it | [docs/GUIDE.md](docs/GUIDE.md) |
+| Deploy it to production | [docs/PRODUCTION.md](docs/PRODUCTION.md) |
+| Contribute code, mappings, or shapes | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Add a new source topic to be enriched | [docs/adding-producers.md](docs/adding-producers.md) |
+| Consume an enriched semantic topic | [docs/adding-consumers.md](docs/adding-consumers.md) |
+| Add or change a SHACL constraint | [docs/semantic-validations.md](docs/semantic-validations.md) |
+| See measured throughput/latency | [docs/benchmarks/](docs/benchmarks/) |
 
 See [SEM-01_Kafka_Semantic_Enhancement_spec.md](docs/SEM-01_Kafka_Semantic_Enhancement_spec.md)
 for the full specification this repository implements, and
 [docs/findings.md](docs/findings.md) for gaps discovered during
-implementation (unmapped fields, placeholder ontology terms) that need an
+implementation (unmapped fields, placeholder ontology terms, a
+serialization performance finding from the P2 benchmark) that need an
 owner decision before pilot use.
 
 ## Status
@@ -47,11 +57,19 @@ deploy/
   helm/semantic-bus/  Helm chart for Kubernetes deployment
   kafka-connect/       Placeholder for the optional knowledge-graph sink (P4)
 docs/
+  ARCHITECTURE.md     What is built: components, data flow, phase status
+  GUIDE.md            How to run, use, and extend the pipeline
+  PRODUCTION.md       Production deployment: security, sizing, availability
+  adding-producers.md How to onboard a new source topic
+  adding-consumers.md How to consume an enriched semantic topic
+  semantic-validations.md  Deep SHACL reference: cookbook, testing, governance
+  benchmarks/         P2 throughput/latency benchmark reports
   adr/                Architecture decision records
   runbooks/           Operational runbooks (replay, rolling upgrade)
   findings.md         Gaps and decisions discovered during implementation
 tools/
   compile-mappings.sh  YARRRML -> RML compiler (and CI staleness check)
+  run-benchmark.sh     P2 mapping/validation/serialization benchmark runner
 docker-compose.yml    Local single-broker dev/demo stack
 Dockerfile            Multi-stage build: Maven -> minimal JRE runtime image
 ```
