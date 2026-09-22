@@ -1,0 +1,19 @@
+{
+  "run" : 20321,
+  "produced" : 3000,
+  "distinctDelivered" : 3000,
+  "duplicates" : 0,
+  "missing" : 0,
+  "missingSample" : [ ],
+  "recordsPerOntologyVersion" : {
+    "0.1.0-placeholder" : 1782,
+    "0.1.1-e2e" : 1218
+  },
+  "tailVersions" : [ "0.1.1-e2e" ],
+  "deadLetters" : 0,
+  "check.noMessageLoss" : true,
+  "check.bothVersionsObserved" : true,
+  "check.tailProcessedByNewVersionOnly" : true,
+  "check.noDeadLetters" : true,
+  "result" : "PASS"
+}

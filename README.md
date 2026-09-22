@@ -19,6 +19,8 @@ topic. Original topics and their consumers are never touched.
 | Consume an enriched semantic topic | [docs/adding-consumers.md](docs/adding-consumers.md) |
 | Add or change a SHACL constraint | [docs/semantic-validations.md](docs/semantic-validations.md) |
 | See measured throughput/latency | [docs/benchmarks/](docs/benchmarks/) |
+| Check what the spec requires vs. what's built and tested | [docs/spec-conformance.md](docs/spec-conformance.md) |
+| Run the end-to-end test against a real Kafka broker | [docs/testing/E2E-TEST-PLAN.md](docs/testing/E2E-TEST-PLAN.md) — `./e2e/run-e2e.sh` |
 
 See [SEM-01_Kafka_Semantic_Enhancement_spec.md](docs/SEM-01_Kafka_Semantic_Enhancement_spec.md)
 for the full specification this repository implements, and
@@ -29,11 +31,12 @@ owner decision before pilot use.
 
 ## Status
 
-Phase **P1 — Validation core on the manufacturing case** is complete and
-verified end to end against a real Kafka broker: a real scheduler message
-produces conformant, idiomatic JSON-LD with stable, content-derived IRIs on
-the semantic topic, and a deliberately malformed message is quarantined on
-the dead-letter topic with a SHACL report naming the violated constraints.
+P0 and P1 are complete; the P2 rolling-upgrade criterion and the P3
+consumer criterion are demonstrated end to end (see
+[docs/spec-conformance.md](docs/spec-conformance.md) for every requirement
+and the test behind it). The automated end-to-end suite
+(`./e2e/run-e2e.sh`, 21 checks against a real Kafka broker) last passed in
+full on 2026-09-23 — [docs/testing/results/](docs/testing/results/).
 
 The ontologies in [artefacts/ontologies/](artefacts/ontologies/) are a
 **minimal placeholder subset** (TTS's D4.1 deliverable is out of scope for
@@ -67,6 +70,9 @@ docs/
   adr/                Architecture decision records
   runbooks/           Operational runbooks (replay, rolling upgrade)
   findings.md         Gaps and decisions discovered during implementation
+  spec-conformance.md Requirement-by-requirement status and evidence
+  testing/            E2E test plan and recorded results
+e2e/                  End-to-end stack, orchestration script, result parser
 tools/
   compile-mappings.sh  YARRRML -> RML compiler (and CI staleness check)
   run-benchmark.sh     P2 mapping/validation/serialization benchmark runner
@@ -96,14 +102,7 @@ docker build -t ai4work/semantic-bus-pipeline:dev .
 ## Running locally
 
 ```bash
-docker compose up --build -d
-
-docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --topic mfg.schedule.output
-docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --topic mfg.schedule.output.semantic
-docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --topic semantic.dead-letter
+docker compose up --build -d      # broker, topic provisioning, pipeline
 
 docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
   --bootstrap-server localhost:9092 --topic mfg.schedule.output \
@@ -115,6 +114,10 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
 curl localhost:8080/artefacts   # pinned artefact versions and wired routes (P0 exit criterion)
 curl localhost:8080/metrics     # Prometheus metrics (§8.4)
 ```
+
+The pipeline refuses to start if a topic it needs is missing or the artefact
+set is inconsistent — see [GUIDE.md §1.5](docs/GUIDE.md#15-what-makes-the-pipeline-refuse-to-start).
+For the automated end-to-end suite: `./e2e/run-e2e.sh`.
 
 ## Deploying
 

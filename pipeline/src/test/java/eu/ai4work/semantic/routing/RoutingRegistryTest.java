@@ -82,6 +82,28 @@ class RoutingRegistryTest {
     }
 
     @Test
+    void rejectsARouteUsingOneTopicForSemanticAndDeadLetterOutput() {
+        Map<String, Object> route = new java.util.HashMap<>(route("a", "t1", "same"));
+        route.put("deadLetterTopic", "same");
+        assertThatThrownBy(() -> RoutingRegistry.parse(Map.of("version", 1, "routes", List.of(route)),
+                TestArtefacts.root(), Path.of("routing.yaml")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("same topic 'same' for semantic and dead-letter output");
+    }
+
+    @Test
+    void rejectsARouteThatConsumesAnotherRoutesOutput() {
+        // S14: the layer consumes original topics only; b reading a's semantic
+        // topic would feed JSON-LD into a mapping written for a native format.
+        assertThatThrownBy(() -> RoutingRegistry.parse(Map.of("version", 1, "routes", List.of(
+                        route("a", "t1", "t1.semantic"),
+                        route("b", "t1.semantic", "t1.semantic.semantic"))),
+                TestArtefacts.root(), Path.of("routing.yaml")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("output topic of route 'a'");
+    }
+
+    @Test
     void rejectsAMissingMappingFile() {
         Path file = Path.of("routing.yaml");
         assertThatThrownBy(() -> RoutingRegistry.parse(Map.of(

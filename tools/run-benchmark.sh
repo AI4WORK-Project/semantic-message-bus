@@ -15,7 +15,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXTRA_ARGS=("$@")
+EXTRA_ARGS="$*"
 
 docker run --rm \
   -v sembus-m2:/root/.m2 \
@@ -26,5 +26,5 @@ docker run --rm \
     mvn -B -q test-compile
     mvn -B -q dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt -Dmdep.includeScope=test
     java -cp \"target/classes:target/test-classes:\$(cat /tmp/cp.txt)\" \
-      eu.ai4work.semantic.benchmark.MappingValidationBenchmark ${EXTRA_ARGS[*]}
+      eu.ai4work.semantic.benchmark.MappingValidationBenchmark ${EXTRA_ARGS}
   "

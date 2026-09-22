@@ -13,6 +13,9 @@ import jakarta.json.JsonObject;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.apache.jena.rdf.model.Model;
+import org.apache.jena.rdf.model.ModelFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFParser;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,7 +44,7 @@ class ManufacturingCaseTest {
         Model mapped = mapper().map(payload);
         OutputInvariants.requireNoBlankNodes(mapped);
 
-        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES)).validate(mapped);
+        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES), TestArtefacts.namespaces()).validate(mapped);
         assertThat(outcome.conforms()).as(outcome.summary()).isTrue();
 
         byte[] jsonLd = JsonLdSerializer.load(TestArtefacts.resolve(CONTEXT), false).serialize(mapped);
@@ -68,7 +71,7 @@ class ManufacturingCaseTest {
         byte[] payload = TestArtefacts.readTestPayload("invalid-schedule.json");
         Model mapped = mapper().map(payload);
 
-        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES)).validate(mapped);
+        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES), TestArtefacts.namespaces()).validate(mapped);
 
         assertThat(outcome.conforms()).isFalse();
         assertThat(outcome.reportTurtle()).isNotBlank();
@@ -100,6 +103,52 @@ class ManufacturingCaseTest {
         // individuals. Field/array order in the source JSON is not semantic.
         assertThat(new String(reordered, StandardCharsets.UTF_8))
                 .isEqualTo(new String(canonical, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aReplenishmentForAnOrderNotInTheScheduleIsNonConformant() {
+        // Regression: the dependency triples map still emits msws:waitsForTask
+        // for trigger_order_id 99, whose subject is then an untyped, dangling
+        // node that no sh:targetClass shape sees. It used to conform (§4.3).
+        Model mapped = mapper().map(TestArtefacts.readTestPayload("dangling-replenishment.json"));
+
+        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES), TestArtefacts.namespaces())
+                .validate(mapped);
+
+        assertThat(outcome.conforms()).isFalse();
+        assertThat(outcome.summary()).contains("fillingtask/99");
+        assertThat(outcome.reportTurtle())
+                .contains("TypedNodeConstraintComponent")
+                .contains("trigger_order_id must name an order in the same schedule");
+    }
+
+    @Test
+    void thePublishedJsonLdIsExactlyTheGraphThatWasValidated() {
+        // §4.1 validates "the JSON-LD document"; the pipeline validates the
+        // graph and then serializes it. That is only equivalent if
+        // serialization is lossless — checked here by reading the published
+        // document back and comparing graphs.
+        Model mapped = mapper().map(TestArtefacts.readTestPayload("valid-schedule.json"));
+        byte[] jsonLd = JsonLdSerializer.load(TestArtefacts.resolve(CONTEXT), false).serialize(mapped);
+
+        Model reread = ModelFactory.createDefaultModel();
+        RDFParser.fromString(new String(jsonLd, StandardCharsets.UTF_8), Lang.JSONLD).parse(reread);
+
+        assertThat(reread.isIsomorphicWith(mapped)).as("round trip JSON-LD -> RDF").isTrue();
+        assertThat(reread.size()).isEqualTo(mapped.size());
+    }
+
+    @Test
+    void theAnnexAInputMapsToTheReviewedGoldenGraph() {
+        Model mapped = mapper().map(TestArtefacts.readTestPayload("valid-schedule.json"));
+        Model expected = ModelFactory.createDefaultModel();
+        RDFParser.source(TestArtefacts.resolve("tests/manufacturing/valid-schedule.expected.ttl"))
+                .lang(Lang.TURTLE).parse(expected);
+
+        assertThat(mapped.isIsomorphicWith(expected))
+                .as("mapping output differs from valid-schedule.expected.ttl; if intended, update the golden "
+                        + "file and bump mappingsVersion")
+                .isTrue();
     }
 
     @Test

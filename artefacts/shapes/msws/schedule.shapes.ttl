@@ -122,3 +122,15 @@ shp:ReplenishTaskShape a sh:NodeShape ;
         sh:minCount 1 ; sh:maxCount 1 ;
         sh:message "A replenish task must carry exactly one xsd:dateTime start time." ;
     ] .
+
+# Whatever waits for a replenish task must itself be a filling task described
+# in the same event. Catches a replenishment whose trigger_order_id names an
+# order the schedule does not contain: the mapping still emits the
+# msws:waitsForTask edge, but its subject is then an untyped, dangling node.
+# (The route-independent output contract also rejects untyped nodes, §4.3;
+# this shape gives the domain-specific explanation.)
+shp:WaitingTaskShape a sh:NodeShape ;
+    sh:targetSubjectsOf msws:waitsForTask ;
+    sh:nodeKind sh:IRI ;
+    sh:class msws:FillingTask ;
+    sh:message "A replenishment's trigger_order_id must name an order in the same schedule: whatever waits for a replenish task must be a filling task typed in this event." .

@@ -20,7 +20,9 @@ public record PipelineConfig(
         String processingGuarantee,
         String autoOffsetReset,
         String stateDir,
-        boolean prettyJsonLd) {
+        boolean prettyJsonLd,
+        boolean verifyTopics,
+        int topicVerifyTimeoutSeconds) {
 
     public static final String ENV_PREFIX = "SEMBUS_";
 
@@ -39,7 +41,10 @@ public record PipelineConfig(
                 get(env, "PROCESSING_GUARANTEE", "at_least_once"),
                 get(env, "AUTO_OFFSET_RESET", "latest"),
                 get(env, "STATE_DIR", "/tmp/kafka-streams"),
-                Boolean.parseBoolean(get(env, "JSONLD_PRETTY", "true")));
+                Boolean.parseBoolean(get(env, "JSONLD_PRETTY", "true")),
+                // The layer never creates topics (spec §7); see TopicVerifier.
+                Boolean.parseBoolean(get(env, "VERIFY_TOPICS", "true")),
+                Integer.parseInt(get(env, "TOPIC_VERIFY_TIMEOUT_SECONDS", "30")));
     }
 
     private static String get(Map<String, String> env, String key, String fallback) {

@@ -33,15 +33,16 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFDataMgr;
 
 /**
- * Stage 4 of the pipeline (spec SEM-01 §4.1): serialize the validated graph as
- * a JSON-LD document (S6) compacted against the project context, in the shape
+ * The JSON-LD half of stage 2 (spec SEM-01 §4.1: "transform the record into a
+ * JSON-LD document"): serialize the mapped graph as a JSON-LD document (S6) compacted against the project context, in the shape
  * shown in Annex A — an {@code @context} plus an {@code @graph} of typed nodes,
  * each carrying an {@code @id}.
  *
  * <p>The output is <em>canonically ordered</em>: graph nodes are sorted by
  * {@code @id}, keys within a node are sorted with {@code @id} and {@code @type}
  * first, and multi-valued properties are sorted. RDF defines no order for any
- * of these, so fixing one costs nothing and buys something the design relies
+ * of these (RDF lists excepted — {@code @list} members keep their order), so
+ * fixing one costs nothing and buys something the design relies
  * on: reprocessing a record produces byte-identical output, which is what makes
  * at-least-once delivery and dead-letter replay safe to reason about (§8.3).
  */
@@ -125,7 +126,12 @@ public final class JsonLdSerializer {
                 keys.sort(KEY_ORDER);
                 JsonObjectBuilder builder = Json.createObjectBuilder();
                 for (String key : keys) {
-                    builder.add(key, canonicalize(object.get(key)));
+                    JsonValue member = object.get(key);
+                    // An @list is an ordered RDF collection: its members keep
+                    // their order. Every other array is an unordered set.
+                    builder.add(key, "@list".equals(key) && member.getValueType() == JsonValue.ValueType.ARRAY
+                            ? canonicalizeOrdered(member.asJsonArray())
+                            : canonicalize(member));
                 }
                 yield builder.build();
             }
@@ -139,6 +145,12 @@ public final class JsonLdSerializer {
             }
             default -> value;
         };
+    }
+
+    private static JsonValue canonicalizeOrdered(JsonArray array) {
+        JsonArrayBuilder builder = Json.createArrayBuilder();
+        array.forEach(member -> builder.add(canonicalize(member)));
+        return builder.build();
     }
 
     /** Orders array members by identity: {@code @id} for nodes, the lexical form otherwise. */

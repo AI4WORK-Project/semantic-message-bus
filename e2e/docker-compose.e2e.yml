@@ -1,0 +1,107 @@
+# End-to-end test stack (docs/testing/E2E-TEST-PLAN.md). Driven by
+# e2e/run-e2e.sh — not meant to be brought up by hand, although
+# `./e2e/run-e2e.sh --keep` leaves it running for exploration.
+name: sembus-e2e
+
+x-pipeline-env: &pipeline-env
+  SEMBUS_BOOTSTRAP_SERVERS: kafka:9092
+  SEMBUS_APPLICATION_ID: ai4work-semantic-bus
+  SEMBUS_AUTO_OFFSET_RESET: earliest
+  # Two stream threads over three partitions: exercises one engine set per
+  # stream task inside one instance (docs/spec-conformance.md, finding R1).
+  SEMBUS_STREAM_THREADS: "2"
+  # Exercises the KafkaClientProperties escape hatch (SEMBUS_KAFKA_* ->
+  # commit.interval.ms) and makes committed offsets observable quickly.
+  SEMBUS_KAFKA_COMMIT_INTERVAL_MS: "1000"
+
+services:
+  kafka:
+    image: apache/kafka:4.1.0
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      CLUSTER_ID: c2VtYnVzLWUyZS1jbHVzdGVy
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # The layer never creates topics (spec §7); neither may the broker.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 40
+
+  # One-shot topic provisioning with explicit retention (spec §7, Q7):
+  # the dead-letter topic outlives the semantic topic, because it is acted on
+  # by hand. The semantic topic has the source's partition count, so a record
+  # keeps its partition (and therefore its per-key ordering) end to end.
+  topics:
+    image: apache/kafka:4.1.0
+    profiles: ["tools"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        K="/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092"
+        $$K --create --if-not-exists --topic mfg.schedule.output          --partitions 3 --replication-factor 1 --config retention.ms=604800000
+        $$K --create --if-not-exists --topic mfg.schedule.output.semantic --partitions 3 --replication-factor 1 --config retention.ms=604800000
+        $$K --create --if-not-exists --topic semantic.dead-letter         --partitions 3 --replication-factor 1 --config retention.ms=2592000000
+        $$K --create --if-not-exists --topic mfg.unrouted.topic           --partitions 1 --replication-factor 1
+        $$K --create --if-not-exists --topic mfg.replenishment.alerts     --partitions 1 --replication-factor 1
+        $$K --describe --topic 'mfg.schedule.output|mfg.schedule.output.semantic|semantic.dead-letter|mfg.unrouted.topic|mfg.replenishment.alerts'
+
+  pipeline:
+    image: sembus-pipeline:e2e
+    environment:
+      <<: *pipeline-env
+      SEMBUS_PIPELINE_VERSION: e2e-v1
+    ports:
+      - "18080:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  # Rolling-upgrade target (E2E-12): same image, a new ontology version
+  # (artefacts generated into e2e/.work/artefacts-v2 by run-e2e.sh).
+  pipeline-v2:
+    image: sembus-pipeline:e2e
+    profiles: ["upgrade"]
+    environment:
+      <<: *pipeline-env
+      SEMBUS_PIPELINE_VERSION: e2e-v2
+    volumes:
+      - ./.work/artefacts-v2:/artefacts:ro
+    ports:
+      - "18081:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  # Test runner: the JUnit e2e suite and the load driver, on the same network.
+  runner:
+    image: maven:3.9-eclipse-temurin-21
+    profiles: ["tools"]
+    working_dir: /repo/pipeline
+    volumes:
+      - ..:/repo
+      - sembus-m2:/root/.m2
+    environment:
+      SEMBUS_E2E_BOOTSTRAP: kafka:9092
+      SEMBUS_E2E_ADMIN_URLS: ${SEMBUS_E2E_ADMIN_URLS:-http://pipeline:8080}
+      SEMBUS_E2E_APPLICATION_ID: ai4work-semantic-bus
+
+volumes:
+  sembus-m2:
+    external: true

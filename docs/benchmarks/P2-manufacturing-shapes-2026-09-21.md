@@ -11,10 +11,11 @@ throughput with representative volumes"* for the manufacturing route
 explicit that no throughput/latency target exists yet (Q6) — this report
 establishes a *baseline* and answers the two questions §8.1 actually asks:
 which stage is the bottleneck, and does the "horizontal scaling by
-partition" premise (spec §4.1) hold up in practice. It does **not** yet
-satisfy the rest of the P2 exit criterion (multi-instance operation against
-a real Kafka cluster, a demonstrated rolling upgrade with no message loss) —
-see [docs/PRODUCTION.md](../PRODUCTION.md) for what's still open there.
+partition" premise (spec §4.1) hold up in practice. The other half of
+the P2 exit criterion — multi-instance operation and a rolling upgrade with
+no message loss — is covered separately by end-to-end scenario E2E-12
+([testing/E2E-TEST-PLAN.md](../testing/E2E-TEST-PLAN.md)). See the
+correction at the end of this report for the 10-order row.
 
 ## Environment (read this before comparing numbers to anything else)
 
@@ -166,3 +167,49 @@ profiled:
 ./tools/run-benchmark.sh --warmup=3000 --iterations=20000 --orders-per-event=1 --threads=8
 ./tools/run-benchmark.sh --warmup=1000 --iterations=5000  --orders-per-event=10 --threads=0
 ```
+
+---
+
+## Correction and re-run — 2026-09-23
+
+**The 10-orders-per-event results above timed non-conformant graphs.** The
+synthetic generator gave a repeated box type a different size per order, so
+`d:boxshape/box_0` carried two widths/heights/depths and violated
+`sh:maxCount 1`; validation therefore also built violation reports. Single
+order events were not affected (one box each). Found by a new guard,
+`BenchmarkPayloadGeneratorTest`, which asserts every generated event
+conforms. Generator fixed (dimensions derived from the box type, each box
+type listed once).
+
+Re-run on the same host after the fix and after the spec-conformance
+revision ([spec-conformance.md](../spec-conformance.md)), which added the
+output contract (§4.3 typed nodes, S8 namespaces) and one domain shape to
+validation:
+
+```
+single order per event           mean(ms)  p50(ms)  p95(ms)  p99(ms)
+mapping (RML/CARML)                 0.212    0.190    0.354    0.480
+validation (SHACL + contract)       0.052    0.048    0.078    0.105
+serialization (JSON-LD)             1.696    1.632    2.247    3.049
+end-to-end                          1.961    1.882    2.657    3.485
+Throughput (1 thread): 508 records/sec
+
+10 orders per event (now conformant)
+mapping (RML/CARML)                 0.905    0.874    1.079    1.956
+validation (SHACL + contract)       0.242    0.232    0.277    0.359
+serialization (JSON-LD)            10.109    9.825   12.284   14.631
+end-to-end                         11.256   10.955   13.508   15.938
+Throughput (1 thread): 88.7 records/sec   (was reported as 79.5)
+```
+
+Reading it:
+
+- Validation roughly doubled for single-order events (≈0.025 → ≈0.048 ms
+  p50): the price of the output contract and the dangling-reference shape.
+  It remains ~2.5% of end-to-end cost.
+- The mapping and serialization differences versus the first run are
+  within run-to-run variance on this shared laptop (those stages did not
+  change).
+- **The conclusions stand:** serialization is the dominant cost at both
+  sizes (F5), and validation has ample headroom within the v1 constraint
+  scope.

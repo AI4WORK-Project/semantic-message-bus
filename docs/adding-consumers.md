@@ -41,7 +41,12 @@ many individuals the event contains:
 ```
 
 Every node has an `@id` (globally unique, content-derived — see
-[Identity](#identity-you-can-rely-on) below) and at least one `@type`. Nodes
+[Identity](#identity-you-can-rely-on) below) and at least one `@type` — this
+is enforced on every record, not just promised: an untyped node (e.g. a
+reference to something the event doesn't describe) sends the record to the
+dead-letter topic instead. Individuals are always in the instance namespace
+(`https://data.ai4work.eu/`, placeholder pending Q1), classes and properties
+always in a vocabulary namespace (S8). Nodes
 and their properties are in a **fixed canonical order** (sorted by `@id`,
 `@id`/`@type` keys first) — don't write code that depends on array/message
 ordering matching the source payload's order, and do expect byte-identical
@@ -58,6 +63,10 @@ output if the same source event is reprocessed.
 
 Full header name constants:
 [`SemanticHeaders.java`](../pipeline/src/main/java/eu/ai4work/semantic/model/SemanticHeaders.java).
+The `ai4work.*` headers are always written by the pipeline itself: a
+producer header in that namespace is never carried through, so provenance
+and versions can be trusted. Any other producer header (e.g. `traceparent`)
+arrives unchanged.
 
 ## Delivery semantics you can rely on
 
@@ -142,6 +151,29 @@ Use whatever JSON-LD or plain-JSON library fits your stack; nothing about
 the contract requires a JSON-LD-aware parser if you only need specific
 fields — the document is valid JSON either way, and the `@context` is
 always present if you do want to expand/compact it with one.
+
+## Example: reacting by type, not by field (the P3 pattern)
+
+The point of the semantic topic is that a consumer can select what it cares
+about **by ontology class**, with no knowledge of any producer's native
+format. The reference consumer used by the end-to-end suite
+([`ReplenishmentAlertConsumer`](../pipeline/src/test/java/eu/ai4work/semantic/e2e/ReplenishmentAlertConsumer.java),
+scenario E2E-10) parses each record into an RDF model and reacts to every
+node typed `msws:ReplenishTask`:
+
+```java
+Model model = ModelFactory.createDefaultModel();
+RDFParser.fromString(new String(record.value(), UTF_8), Lang.JSONLD).parse(model);
+for (Resource task : model.listSubjectsWithProperty(RDF.type, model.createResource(MSWS + "ReplenishTask")).toList()) {
+    int drawer = task.getProperty(model.createProperty(MSWS + "hasDrawerID")).getInt();
+    String start = task.getProperty(model.createProperty(MSWS + "hasStartTime")).getLiteral().getLexicalForm();
+    // ... raise the alert
+}
+```
+
+It contains none of the scheduler's field names (`drawer`,
+`trigger_order_id`, `start_time`). A second producer mapped to the same
+ontology would trigger the same alerts with no change to the consumer.
 
 ## Testing your consumer locally
 

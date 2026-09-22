@@ -109,6 +109,11 @@ public final class RoutingRegistry {
                 throw new IllegalStateException("Route '" + id + "' in " + file
                         + " writes back to its own source topic '" + sourceTopic + "'");
             }
+            if (semanticTopic.equals(deadLetterTopic)) {
+                // Consumers could no longer tell validated events from quarantined ones.
+                throw new IllegalStateException("Route '" + id + "' in " + file
+                        + " uses the same topic '" + semanticTopic + "' for semantic and dead-letter output");
+            }
             Path mapping = resolveMapping(artefactsDir, required(entry, "mapping", file), id);
             Path shapes = resolveExisting(artefactsDir, required(entry, "shapes", file), id, "shapes");
             Path context = resolveExisting(artefactsDir,
@@ -118,7 +123,30 @@ public final class RoutingRegistry {
                     Objects.toString(entry.getOrDefault("description", ""), ""),
                     sourceTopic, mapping, shapes, context, semanticTopic, deadLetterTopic, enabled));
         }
+        rejectCrossRouteLoops(routes, file);
         return new RoutingRegistry(version, routes);
+    }
+
+    /**
+     * The layer consumes original topics only (S14, §4.2). A route whose source
+     * is another route's semantic or dead-letter topic would feed the layer's
+     * own output back into a mapping written for a producer's native format.
+     */
+    private static void rejectCrossRouteLoops(List<Route> routes, Path file) {
+        Map<String, String> outputs = new java.util.HashMap<>();
+        for (Route route : routes) {
+            if (route.enabled()) {
+                outputs.put(route.semanticTopic(), route.id());
+                outputs.put(route.deadLetterTopic(), route.id());
+            }
+        }
+        for (Route route : routes) {
+            if (route.enabled() && outputs.containsKey(route.sourceTopic())) {
+                throw new IllegalStateException("Route '" + route.id() + "' in " + file + " consumes '"
+                        + route.sourceTopic() + "', which is an output topic of route '"
+                        + outputs.get(route.sourceTopic()) + "'; the layer only consumes original topics (S14)");
+            }
+        }
     }
 
     /**

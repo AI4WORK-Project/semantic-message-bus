@@ -1,0 +1,56 @@
+# =====================================================================
+# Golden expected output for valid-schedule.json (the Annex A input).
+#
+# Compared by RDF graph isomorphism (not bytes) in ManufacturingCaseTest
+# and in the end-to-end suite (docs/testing/E2E-TEST-PLAN.md, E2E-01), so
+# formatting and JSON-LD compaction choices do not matter; every triple does.
+#
+# Reviewed against spec Annex A. Identical: operator, box type, box shape,
+# order, every typed literal, every class assignment, msws:waitsForTask.
+# Known, documented deviations (docs/findings.md):
+#   - Task IRIs omit the schedule date and operator
+#       Annex A: d:fillingtask/2026-07-09/op_1/15, d:replenishtask/2026-07-09/drawer-3/15
+#       here:    d:fillingtask/15,                 d:replenishtask/15/drawer-3        (F7)
+#   - sws:assignedTo is absent: operator_order_lists is not mappable       (F1)
+#   - d:schedule/2026-07-09 is an addition not shown in Annex A            (F2)
+# Changing this file is changing the expected semantics of the manufacturing
+# route: bump mappingsVersion in manifest.yaml and say why in the PR.
+# =====================================================================
+PREFIX d:    <https://data.ai4work.eu/>
+PREFIX msws: <https://ontology.ai4work.eu/msws#>
+PREFIX sws:  <https://ontology.ai4work.eu/sws#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+
+<https://data.ai4work.eu/boxshape/box_A>
+        a               msws:BoxShape;
+        msws:hasDepth   150;
+        msws:hasHeight  200;
+        msws:hasWidth   300 .
+
+<https://data.ai4work.eu/boxtype/box_A>
+        a                 msws:PackagingBoxType;
+        msws:hasBoxShape  <https://data.ai4work.eu/boxshape/box_A> .
+
+<https://data.ai4work.eu/replenishtask/15/drawer-3>
+        a                   sws:Task , msws:ReplenishTask;
+        msws:hasDrawerID    3;
+        msws:hasStartTime   "2026-07-09T11:30:00"^^xsd:dateTime;
+        msws:replenishWith  <https://data.ai4work.eu/boxtype/box_A> .
+
+<https://data.ai4work.eu/fillingtask/15>
+        a                  msws:FillingTask , sws:Task;
+        msws:fillsOrder    <https://data.ai4work.eu/order/15>;
+        msws:waitsForTask  <https://data.ai4work.eu/replenishtask/15/drawer-3> .
+
+<https://data.ai4work.eu/order/15>
+        a                     msws:PackagingOrder;
+        msws:hasDueDate       "2026-07-09T14:00:00"^^xsd:dateTime;
+        msws:hasOrderID       15;
+        msws:hasPackagingBox  <https://data.ai4work.eu/boxtype/box_A> .
+
+<https://data.ai4work.eu/schedule/2026-07-09>
+        a                     msws:PackagingSchedule;
+        msws:hasScheduleDate  "2026-07-09"^^xsd:date .
+
+<https://data.ai4work.eu/operator/op_1>
+        a       msws:FillOperator , sws:HumanActor .

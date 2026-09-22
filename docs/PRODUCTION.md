@@ -89,6 +89,18 @@ kafka:
 
 ---
 
+## 2a. Provision topics before rolling out
+
+The pipeline never creates topics (spec §7) and, by default, **refuses to
+start** if any source, semantic or dead-letter topic of an enabled route is
+missing — in Kubernetes that shows up as a CrashLoopBackOff whose log names
+the missing topics. Create them first, with explicit retention (Q7: the
+dead-letter topic should outlive the semantic one, because it is acted on
+by hand) and with the semantic topic's partition count equal to the
+source's if per-key ordering matters end to end. `e2e/docker-compose.e2e.yml`
+(`topics` service) is a working example. `SEMBUS_VERIFY_TOPICS=false`
+disables the check; `SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS` bounds it.
+
 ## 3. Size and spread replicas
 
 **Replica count** must not exceed the partition count of the busiest source
@@ -145,6 +157,12 @@ alongside the base `values.yaml`, not as a replacement for either.
   application's own shutdown hook (`Main.java`, up to a 30s
   `streams.close()`) room to finish before Kubernetes sends `SIGKILL`. Don't
   lower this below ~40s.
+- **Demonstrated, not just designed:** end-to-end scenario E2E-12 runs
+  exactly this procedure under load — a second instance with a new ontology
+  version joins, the old one is stopped mid-stream — and verifies that all
+  3,000 events arrive, both versions appear in the headers during the
+  window, and only the new version processes the tail
+  ([testing/results/](testing/results/)).
 - **No hot artefact reload — ever** (S10). A new ontology/mapping/shapes
   version is a new image (or a new ConfigMap in `artefacts.source: configMap`
   mode) and a rollout, never a config change to a running pod.
@@ -169,6 +187,8 @@ for the full list and confirmed names):
 |---|---|
 | `sembus_records_dead_lettered_total{route=...}` rate | A sustained rise usually means either a producer regression or a shape that's too strict — either way, spec §9's replay loop (Q9) needs a human, so this should page someone, not just log |
 | `sembus_records_consumed_total` flat while the source topic has lag | The pipeline stopped processing (check `/healthz`/`/readyz` and pod state) |
+| `sembus_records_consumed_total` minus `sembus_records_mapped_total` rising | Records failing at the mapping stage — usually a producer-side format change |
+| `sembus_serialization_duration_seconds` p99 | The dominant per-record cost (findings F5) — watch it first when latency moves |
 | `sembus_validation_duration_seconds` p99 | Spec §8.1 flags SHACL throughput as uncharacterised; a creeping p99 is the early signal that benchmarking (P2) needs to happen sooner |
 | `sembus_build_info` label changes | Confirms a rollout actually picked up the new artefact versions — cross-check against the `/artefacts` endpoint after any deploy |
 

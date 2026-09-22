@@ -1,5 +1,6 @@
 package eu.ai4work.semantic.app;
 
+import eu.ai4work.semantic.config.ArtefactConsistency;
 import eu.ai4work.semantic.config.ArtefactManifest;
 import eu.ai4work.semantic.config.KafkaClientProperties;
 import eu.ai4work.semantic.config.PipelineConfig;
@@ -44,6 +45,14 @@ public final class Main {
                 manifest.ontologyVersion(), manifest.mappingsVersion(), manifest.shapesVersion(),
                 registry.routes().size(), registry.enabledRoutes().size());
 
+        // S10/S13: the pinned artefact set must be internally consistent before
+        // anything is deployed against it — refuse to start otherwise.
+        ArtefactConsistency.Report consistency =
+                ArtefactConsistency.verify(config.artefactsDir(), manifest, registry);
+        LOG.info("Artefact consistency verified: {} ontology file(s), {} declared term(s), "
+                        + "{} term(s) referenced by mappings/shapes",
+                consistency.ontologyFiles(), consistency.declaredTerms(), consistency.checkedTerms());
+
         PipelineMetrics metrics = new PipelineMetrics(manifest, config.pipelineVersion());
         SemanticTopologyBuilder topologyBuilder = new SemanticTopologyBuilder(
                 manifest, metrics, config.pipelineVersion(), config.prettyJsonLd());
@@ -57,6 +66,12 @@ public final class Main {
         // above, so e.g. SEMBUS_KAFKA_BOOTSTRAP_SERVERS can override
         // SEMBUS_BOOTSTRAP_SERVERS if an operator ever needs that escape hatch.
         streamsProperties.putAll(KafkaClientProperties.fromEnv(System.getenv()));
+
+        if (config.verifyTopics()) {
+            TopicVerifier.verify(registry, streamsProperties,
+                    Duration.ofSeconds(config.topicVerifyTimeoutSeconds()));
+            LOG.info("All topics required by the enabled routes exist");
+        }
 
         KafkaStreams streams = new KafkaStreams(topology, streamsProperties);
         streams.setUncaughtExceptionHandler(throwable -> {

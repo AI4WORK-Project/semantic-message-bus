@@ -11,7 +11,9 @@ import eu.ai4work.semantic.validation.ValidationOutcome;
 import io.micrometer.core.instrument.Timer;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.apache.jena.rdf.model.Model;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
@@ -19,25 +21,33 @@ import org.apache.kafka.streams.processor.api.Processor;
 import org.apache.kafka.streams.processor.api.ProcessorContext;
 import org.apache.kafka.streams.processor.api.Record;
 import org.apache.kafka.streams.processor.api.RecordMetadata;
-import org.apache.jena.rdf.model.Model;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Stages 2–4 for one route: map, validate, then publish or quarantine
- * (spec SEM-01 §4.1).
+ * Stages 2–4 for one route (spec SEM-01 §4.1):
  *
- * <p>Stateless and deterministic per record (§4.1), which is what allows
- * horizontal scaling by partition and makes replay trivial: nothing here
- * depends on any other record, on wall-clock time, or on accumulated state.
+ * <ol start="2">
+ *   <li><b>Map</b> — "transform the record into a JSON-LD document by applying
+ *       the RML mapping": RML execution, the no-blank-node invariant (S7), and
+ *       JSON-LD serialization (S6). A failure anywhere here is a
+ *       {@code mapping}-stage failure.</li>
+ *   <li><b>Validate</b> — SHACL shapes plus the output contract (§4.3, S8),
+ *       run on the graph the JSON-LD document serializes. A failure here is a
+ *       {@code validation}-stage failure; the mapped JSON-LD is always attached
+ *       to the dead-letter record, because mapping succeeded.</li>
+ *   <li><b>Publish / quarantine</b>.</li>
+ * </ol>
  *
- * <p>No record may kill the thread. A failure in mapping or validation is a
- * data or artefact problem, and the design's answer to both is the same:
- * quarantine the record with an explanation (S9) and carry on.
+ * <p>Stateless and deterministic per record (§4.1): nothing depends on any
+ * other record, on wall-clock time, or on accumulated state. No record may
+ * kill the stream thread — a data or artefact problem is quarantined with an
+ * explanation (S9) and processing carries on.
  */
 final class SemanticProcessor implements Processor<byte[], byte[], byte[], ProcessedRecord> {
 
     private static final Logger LOG = LoggerFactory.getLogger(SemanticProcessor.class);
+    private static final String RESERVED_HEADER_PREFIX = "ai4work.";
 
     private final Route route;
     private final Supplier<RouteArtefacts> artefactsSupplier;
@@ -48,6 +58,7 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
     private RouteArtefacts artefacts;
     private ProcessorContext<byte[], ProcessedRecord> context;
     private Timer mappingTimer;
+    private Timer serializationTimer;
     private Timer validationTimer;
 
     SemanticProcessor(Route route,
@@ -67,7 +78,13 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
         this.context = context;
         this.artefacts = artefactsSupplier.get();
         this.mappingTimer = metrics.mappingTimer(route.id());
+        this.serializationTimer = metrics.serializationTimer(route.id());
         this.validationTimer = metrics.validationTimer(route.id());
+    }
+
+    /** Package-private: lets tests confirm each processor owns its engines. */
+    RouteArtefacts artefacts() {
+        return artefacts;
     }
 
     @Override
@@ -78,41 +95,47 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
         int partition = metadata != null ? metadata.partition() : -1;
         long offset = metadata != null ? metadata.offset() : -1L;
 
-        byte[] mappedJsonLd = null;
+        // Stage 2 — Map: record -> ontology-typed graph -> JSON-LD document.
         Model mapped;
+        byte[] jsonLd;
         try {
             long start = System.nanoTime();
             mapped = artefacts.mapper().map(record.value());
             OutputInvariants.requireNoBlankNodes(mapped);
-            mappingTimer.record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
+            mappingTimer.record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
+
+            start = System.nanoTime();
+            jsonLd = artefacts.serializer().serialize(mapped);
+            serializationTimer.record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
         } catch (RuntimeException e) {
             forwardDeadLetter(record, sourceTopic, partition, offset,
                     FailureStage.MAPPING, reasonOf(e), null, null);
             return;
         }
+        metrics.mapped(route.id());
 
+        // Stage 3 — Validate: shapes + output contract.
         ValidationOutcome outcome;
         try {
             long start = System.nanoTime();
             outcome = artefacts.validator().validate(mapped);
-            validationTimer.record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
-            mappedJsonLd = artefacts.serializer().serialize(mapped);
+            validationTimer.record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
         } catch (RuntimeException e) {
-            // Validation or serialization itself broke: quarantine rather than
-            // lose the record, and keep whatever was produced so far.
             forwardDeadLetter(record, sourceTopic, partition, offset,
-                    FailureStage.VALIDATION, reasonOf(e), mappedJsonLd, null);
+                    FailureStage.VALIDATION, "Validation could not run: " + reasonOf(e), jsonLd, null);
             return;
         }
+        metrics.validated(route.id());
 
+        // Stage 4 — Publish / quarantine.
         if (outcome.conforms()) {
             Headers headers = baseHeaders(record.headers(), sourceTopic, partition, offset);
-            context.forward(new Record<>(record.key(), ProcessedRecord.semantic(mappedJsonLd),
+            context.forward(new Record<>(record.key(), ProcessedRecord.semantic(jsonLd),
                     record.timestamp(), headers));
             metrics.published(route.id());
         } else {
             forwardDeadLetter(record, sourceTopic, partition, offset,
-                    FailureStage.VALIDATION, outcome.summary(), mappedJsonLd, outcome.reportTurtle());
+                    FailureStage.VALIDATION, outcome.summary(), jsonLd, outcome.reportTurtle());
         }
     }
 
@@ -137,12 +160,21 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
                 route.id(), stage.wireName(), sourceTopic, partition, offset, truncate(reason));
     }
 
-    /** §4.3: provenance and artefact versions on every record the layer produces. */
+    /**
+     * §4.3: provenance and artefact versions on every record the layer produces.
+     *
+     * <p>The producer's own headers are carried through untouched (S14) — except
+     * anything in the reserved {@code ai4work.*} namespace. Those describe how
+     * <em>this</em> record was produced; an inherited copy (e.g. from a
+     * dead-letter record re-published with its headers during a replay) would
+     * otherwise sit next to ours and give consumers two contradictory versions.
+     */
     private Headers baseHeaders(Headers inherited, String sourceTopic, int partition, long offset) {
         Headers headers = new RecordHeaders();
-        // The producer's own headers are carried through untouched (S14).
         for (Header header : inherited) {
-            headers.add(header);
+            if (!header.key().startsWith(RESERVED_HEADER_PREFIX)) {
+                headers.add(header);
+            }
         }
         headers.add(SemanticHeaders.ROUTE_ID, bytes(route.id()));
         headers.add(SemanticHeaders.ONTOLOGY_VERSION, bytes(manifest.ontologyVersion()));

@@ -1,6 +1,8 @@
 # Runbook: investigating and replaying a dead-lettered message
 
-Ownership of this loop is Q9 (spec §8.3) — assign before pilot use.
+Ownership of this loop is Q9 (spec §8.3) — assign before pilot use. The
+whole loop below is exercised automatically by end-to-end scenario E2E-06
+([testing/E2E-TEST-PLAN.md](../testing/E2E-TEST-PLAN.md)).
 
 ## 1. Find the record
 
@@ -10,48 +12,83 @@ record, plus two more (spec §4.3):
 | Header | Meaning |
 |---|---|
 | `ai4work.failure.stage` | `mapping` or `validation` |
-| `ai4work.failure.reason` | Short summary (first ~3 SHACL messages, or the mapping exception) |
+| `ai4work.failure.reason` | Short summary (first ~3 violation messages, or the mapping error), truncated to 512 characters |
 | `ai4work.source.topic` / `.partition` / `.offset` | Exact original record |
+| `ai4work.route.id`, `ai4work.*.version` | Route and artefact versions that rejected it |
 
-Inspect the topic directly, or through the Kafka inspector of the
-administration and inspection environment (spec §8.4, D4.8 §2.2.1).
+The record key is the source record's key. Inspect the topic directly, or
+through the Kafka inspector of the administration and inspection
+environment (spec §8.4, D4.8 §2.2.1).
 
 ## 2. Read the envelope
 
-The record value is a JSON envelope (`eu.ai4work.semantic.model.DeadLetterEnvelope`):
+The record value is a JSON envelope, schema `ai4work.semantic.dead-letter/v2`
+(`eu.ai4work.semantic.model.DeadLetterEnvelope`):
 
-- `originalPayload` — the source record, verbatim (parsed back to JSON if it
-  was valid UTF-8/JSON; base64 otherwise).
-- `mappedJsonLd` — present if mapping succeeded; the graph that failed
-  validation.
-- `failureStage`, `failureReason` — where and (briefly) why.
-- `validationReport` (Turtle) — present for validation failures: the full
-  SHACL report, with `sh:focusNode`, `sh:resultPath` and `sh:resultMessage`
-  naming exactly what failed and on which individual.
+| Field | Content |
+|---|---|
+| `failureStage`, `failureReason` | Where and (briefly) why |
+| `source` | `topic`, `partition`, `offset` of the original record |
+| `artefacts` | Ontology, mapping, shapes and pipeline versions that rejected it |
+| `originalPayload` + `originalPayloadEncoding: "utf-8"` | The source bytes **verbatim**, as a string — never re-parsed or re-formatted |
+| `originalPayloadBase64` + `originalPayloadEncoding: "base64"` | Instead of the above, when the bytes are not valid UTF-8 |
+| `mappedJsonLd` | Present whenever mapping succeeded (i.e. for every `validation` failure): the document that was rejected |
+| `validationReport` (+ `validationReportFormat: text/turtle`) | For shape/contract failures: the full SHACL report — `sh:focusNode`, `sh:resultPath`, `sh:resultMessage`, `sh:sourceConstraintComponent` name exactly what failed on which individual |
 
-## 3. Decide what needs fixing
+**v1 → v2 change:** v1 embedded the original payload as re-parsed JSON. That
+was not verbatim — duplicate keys were silently dropped and numbers
+re-formatted — so a replay was not byte-exact. Tooling reading
+`originalPayload` as an object must now read it as a string.
 
-- **`failureStage: mapping`** — usually a payload the mapping did not expect
-  (malformed JSON, an unexpected shape). Check the producer.
-- **`failureStage: validation`** — either the payload violates a real
-  constraint (fix the producer) or the shape is wrong/too strict for a
-  legitimate payload (fix `artefacts/shapes/...`, see Q4 for shape
-  ownership).
+Results whose `sh:sourceConstraintComponent` is in
+`https://ontology.ai4work.eu/shapes/contract#` come from the route-independent
+output contract rather than a domain shape: `TypedNodeConstraintComponent`
+(a node without a type — usually an identifier in the payload that refers to
+something the event does not describe), `InstanceNamespaceConstraintComponent`
+or `VocabularyNamespaceConstraintComponent` (a mapping defect, S8).
 
-## 4. Replay
+## 3. Recover the exact original bytes
 
-Once the payload or the mapping/shapes are fixed:
+```bash
+# utf-8 envelopes (the usual case) — -j prints the string without a trailing newline
+jq -j '.originalPayload' envelope.json > original.bin
 
-- **Payload fix:** the producer re-publishes the corrected record to the
-  **original source topic** (e.g. `mfg.schedule.output`). The pipeline
-  processes it exactly like any other message — no special replay path
-  exists or is needed, because mapping is deterministic and IRIs are
-  content-derived (spec §8.3): there is no risk of creating a duplicate
-  individual alongside the failed attempt.
-- **Mapping/shapes fix:** bump `artefacts/manifest.yaml`, redeploy (S10 — no
-  hot reload), then have the producer (or an operator, by re-consuming the
-  dead-letter record's `originalPayload` and republishing it) resend the
-  affected record(s) to the source topic.
+# base64 envelopes
+jq -r '.originalPayloadBase64' envelope.json | base64 -d > original.bin
+```
 
-Do not republish to the semantic or dead-letter topics directly — they are
-pipeline output, not input (S14 keeps the pipeline from feeding itself).
+`DeadLetterEnvelope.originalBytes(JsonNode)` does the same in Java.
+
+## 4. Decide what needs fixing
+
+- **`failureStage: mapping`** — the payload could not be turned into a
+  JSON-LD document: malformed JSON, a shape the mapping does not expect, or
+  (rarely) a mapping defect such as a blank node. Check the producer first.
+- **`failureStage: validation`** — the payload mapped, but the result
+  violates a shape or the output contract. Either the payload is wrong
+  (fix at the producer) or the shape is too strict for a legitimate payload
+  (fix `artefacts/shapes/...` — shapes are TTS-led, Q4).
+
+## 5. Replay
+
+Always re-publish to the **original source topic** (e.g.
+`mfg.schedule.output`). There is no special replay path, and none is needed:
+mapping is deterministic and IRIs are content-derived (spec §8.3), so a
+replayed event converges on the same individuals instead of creating
+duplicates.
+
+- **Payload fix:** correct `original.bin` and have the producer (or an
+  operator) publish it to the source topic, ideally with the original key.
+- **Mapping/shapes fix:** change the artefacts, bump `artefacts/manifest.yaml`,
+  redeploy (S10 — no hot reload), then re-publish the unchanged
+  `original.bin` to the source topic.
+
+Headers: if you copy the dead-letter record's headers onto the replayed
+record, the pipeline drops every inherited `ai4work.*` header and writes its
+own — provenance on the resulting semantic record always describes the
+replay, never the failed attempt. Other headers (e.g. `traceparent`) pass
+through.
+
+Do not publish to the semantic or dead-letter topics directly — they are
+pipeline output, not input; the routing registry refuses any route that
+consumes them (S14).

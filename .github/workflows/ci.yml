@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   mappings:
@@ -51,3 +52,22 @@ jobs:
       - uses: azure/setup-helm@v4
       - run: helm lint deploy/helm/semantic-bus
       - run: helm template test deploy/helm/semantic-bus > /dev/null
+
+  e2e:
+    name: End-to-end suite (real Kafka broker)
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    # ~8 minutes; runs on main and on demand rather than on every PR push.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run e2e/run-e2e.sh
+        run: ./e2e/run-e2e.sh --load=1500
+      - name: Publish summary
+        if: always()
+        run: cat e2e/reports/*/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: e2e/reports/

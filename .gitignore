@@ -5,3 +5,5 @@ target/
 .DS_Store
 /tmp/
 *.rml.ttl.new
+e2e/reports/
+e2e/.work/

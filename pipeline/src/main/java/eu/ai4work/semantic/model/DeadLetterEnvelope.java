@@ -4,23 +4,32 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.Base64;
 
 /**
  * The dead-letter record of spec SEM-01 §4.3 and S9: the original payload
- * verbatim, the mapped JSON-LD where mapping got that far, the stage that
+ * <em>verbatim</em>, the mapped JSON-LD when mapping succeeded, the stage that
  * failed, and the full SHACL report in Turtle.
  *
- * <p>Everything needed to answer "why did this message fail validation?" and to
- * replay it after a fix is in the record itself, so the investigation is an
- * inspection of one message rather than a log hunt (§8.4).
+ * <p>Verbatim is meant literally, because the envelope exists to enable
+ * correction and replay (S9, §8.3): {@code originalPayload} is the exact source
+ * bytes as a string (they are never re-parsed or pretty-printed, which would
+ * silently collapse duplicate keys, reformat numbers or re-escape characters),
+ * or {@code originalPayloadBase64} when they are not valid UTF-8.
+ * {@code originalPayloadEncoding} says which.
+ *
+ * <p>{@code mappedJsonLd} is this pipeline's own canonical output, so it is
+ * embedded as a JSON object for readability.
  */
 public final class DeadLetterEnvelope {
+
+    /** v2: {@code originalPayload} became a verbatim string (v1 embedded re-parsed JSON). */
+    public static final String SCHEMA = "ai4work.semantic.dead-letter/v2";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -43,7 +52,7 @@ public final class DeadLetterEnvelope {
             String pipelineVersion) {
 
         ObjectNode root = JSON.createObjectNode();
-        root.put("schema", "ai4work.semantic.dead-letter/v1");
+        root.put("schema", SCHEMA);
         root.put("routeId", routeId);
         root.put("failureStage", stage.wireName());
         root.put("failureReason", failureReason);
@@ -60,9 +69,14 @@ public final class DeadLetterEnvelope {
         artefacts.put("shapesVersion", shapesVersion);
         artefacts.put("pipelineVersion", pipelineVersion);
 
-        putPayload(root, "originalPayload", originalPayload);
+        putVerbatim(root, originalPayload);
         if (mappedJsonLd != null) {
-            putPayload(root, "mappedJsonLd", mappedJsonLd);
+            try {
+                JsonNode parsed = JSON.readTree(mappedJsonLd);
+                root.set("mappedJsonLd", parsed);
+            } catch (java.io.IOException e) {
+                root.put("mappedJsonLd", new String(mappedJsonLd, StandardCharsets.UTF_8));
+            }
         }
         if (validationReportTurtle != null) {
             root.put("validationReport", validationReportTurtle);
@@ -75,27 +89,31 @@ public final class DeadLetterEnvelope {
         }
     }
 
-    /**
-     * Keeps the payload readable when it is JSON — the common case, and the
-     * point of a human-inspectable quarantine — while never losing bytes: a
-     * payload that is not valid UTF-8 is carried base64-encoded instead.
-     */
-    private static void putPayload(ObjectNode root, String field, byte[] payload) {
-        if (payload == null || payload.length == 0) {
-            root.putNull(field);
+    private static void putVerbatim(ObjectNode root, byte[] payload) {
+        if (payload == null) {
+            root.putNull("originalPayload");
+            root.put("originalPayloadEncoding", "none");
             return;
         }
         String text = decodeUtf8(payload);
-        if (text == null) {
-            root.put(field + "Base64", Base64.getEncoder().encodeToString(payload));
-            return;
+        if (text != null) {
+            root.put("originalPayload", text);
+            root.put("originalPayloadEncoding", "utf-8");
+        } else {
+            root.put("originalPayloadBase64", Base64.getEncoder().encodeToString(payload));
+            root.put("originalPayloadEncoding", "base64");
         }
-        try {
-            JsonNode parsed = JSON.readTree(text);
-            root.set(field, parsed);
-        } catch (JsonProcessingException notJson) {
-            root.put(field, text);
-        }
+    }
+
+    /** Recovers the exact original bytes from an envelope (for replay tooling and tests). */
+    public static byte[] originalBytes(JsonNode envelope) {
+        String encoding = envelope.path("originalPayloadEncoding").asText();
+        return switch (encoding) {
+            case "utf-8" -> envelope.get("originalPayload").asText().getBytes(StandardCharsets.UTF_8);
+            case "base64" -> Base64.getDecoder().decode(envelope.get("originalPayloadBase64").asText());
+            case "none" -> null;
+            default -> throw new IllegalArgumentException("Unknown originalPayloadEncoding '" + encoding + "'");
+        };
     }
 
     private static String decodeUtf8(byte[] payload) {

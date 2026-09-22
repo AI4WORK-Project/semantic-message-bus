@@ -1,9 +1,11 @@
 package eu.ai4work.semantic.support;
 
+import eu.ai4work.semantic.config.ArtefactManifest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 
 /**
  * Locates the real {@code /artefacts} tree from the test working directory.
@@ -31,6 +33,32 @@ public final class TestArtefacts {
 
     public static Path resolve(String relative) {
         return root().resolve(relative);
+    }
+
+    /** The S8 namespaces pinned in the real manifest. */
+    public static ArtefactManifest.Namespaces namespaces() {
+        return ArtefactManifest.load(root()).namespaces();
+    }
+
+    /**
+     * Copies the real artefacts tree into {@code target} so a test can break
+     * one file (a shape, a version, a term) without touching the originals.
+     */
+    public static Path copyTo(Path target) {
+        Path source = root();
+        try (Stream<Path> paths = Files.walk(source)) {
+            for (Path path : paths.toList()) {
+                Path dest = target.resolve(source.relativize(path).toString());
+                if (Files.isDirectory(path)) {
+                    Files.createDirectories(dest);
+                } else {
+                    Files.copy(path, dest);
+                }
+            }
+            return target;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public static byte[] readTestPayload(String name) {

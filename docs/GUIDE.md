@@ -26,22 +26,15 @@ Docker, and `helm` only if you're touching the chart.
 docker compose up --build -d
 ```
 
-This starts a single-node Kafka broker and the pipeline, wired together
-(see [docker-compose.yml](../docker-compose.yml)). The pipeline does **not**
-auto-create topics (spec S14 — a topic must be deliberately provisioned), so
-create the three topics the shipped route needs:
+This starts a single-node Kafka broker, a one-shot `topics` service that
+provisions the three topics the shipped route needs, and the pipeline (see
+[docker-compose.yml](../docker-compose.yml)). The pipeline never creates
+topics — spec §7 wants them provisioned deliberately, with explicit retention
+— and **refuses to start** if one is missing (see §1.5), so the compose file
+starts it only after `topics` has completed.
 
-```bash
-docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --topic mfg.schedule.output
-docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --topic mfg.schedule.output.semantic
-docker compose exec kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 --create --topic semantic.dead-letter
-```
-
-Then either restart the pipeline (`docker compose restart pipeline`) or just
-wait — Kafka Streams retries metadata until the topics appear.
+For the full automated end-to-end suite against a real broker, use
+`./e2e/run-e2e.sh` instead ([testing/E2E-TEST-PLAN.md](testing/E2E-TEST-PLAN.md)).
 
 Confirm it's alive and see which artefact versions and routes it loaded:
 
@@ -89,8 +82,32 @@ All runtime config is environment variables, prefixed `SEMBUS_` (see
 | `SEMBUS_PROCESSING_GUARANTEE` | `at_least_once` | Sufficient by design (S7/§8.3); `exactly_once_v2` costs throughput |
 | `SEMBUS_ADMIN_PORT` | `8080` | Health/metrics/artefacts HTTP server |
 | `SEMBUS_JSONLD_PRETTY` | `true` | Set `false` in production to shrink records |
+| `SEMBUS_VERIFY_TOPICS` | `true` | Refuse to start unless every source/semantic/dead-letter topic of the enabled routes exists (§1.5) |
+| `SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS` | `30` | How long that check waits for the broker |
+| `SEMBUS_KAFKA_PROPERTIES_FILE`, `SEMBUS_KAFKA_<PROPERTY>` | — | Any Kafka client property (security, tuning), e.g. `SEMBUS_KAFKA_SECURITY_PROTOCOL=SASL_SSL` → `security.protocol` — see [PRODUCTION.md §2](PRODUCTION.md) |
 
-### 1.5 Deploying to Kubernetes
+### 1.5 What makes the pipeline refuse to start
+
+Configuration and artefact problems are deployment failures, not runtime
+surprises. At startup, before consuming anything, the pipeline checks — and
+exits non-zero, naming the problem, if any fails:
+
+1. `routing.yaml` is well formed: unique route ids, no source topic claimed
+   twice, no route writing to its own source, semantic and dead-letter topics
+   distinct, no route consuming another route's output, all referenced files
+   present.
+2. `manifest.yaml` pins versions and the S8 namespaces (instance and
+   vocabulary namespaces, which must not overlap).
+3. **Artefact consistency (S10/S13):** every ontology's `owl:versionInfo`
+   equals `manifest.ontologyVersion`, and every class/property in a
+   vocabulary namespace used by a mapping or shape is declared in the
+   ontologies. A renamed or misspelt term stops the deployment here.
+4. Every route's mapping, shapes and context load and parse.
+5. Every topic the enabled routes use exists (unless `SEMBUS_VERIFY_TOPICS=false`).
+
+End-to-end scenarios E2E-F1 and E2E-F2 exercise the last two against a real broker.
+
+### 1.6 Deploying to Kubernetes
 
 ```bash
 helm install semantic-bus deploy/helm/semantic-bus \
@@ -136,12 +153,21 @@ Every non-conformant message lands on `deadLetterTopic` (default
 `semantic.dead-letter`, shared across routes unless a route overrides it)
 with two extra headers, `ai4work.failure.stage` (`mapping` or `validation`)
 and `ai4work.failure.reason` (a short summary), and a JSON envelope body
-containing:
+(schema `ai4work.semantic.dead-letter/v2`) containing:
 
-- `originalPayload` — the source record, verbatim.
-- `mappedJsonLd` — present if mapping succeeded (i.e. it failed validation).
+- `originalPayload` — the source bytes **verbatim**, as a string
+  (`originalPayloadEncoding: "utf-8"`), or `originalPayloadBase64` when they
+  are not valid UTF-8. Never re-parsed, so a replay is byte-exact.
+- `mappedJsonLd` — present whenever mapping succeeded (every `validation`
+  failure).
 - `validationReport` — the full SHACL report, in Turtle, naming exactly
-  which node/property/constraint failed and why.
+  which node/property/constraint failed and why. It covers both the route's
+  shapes and the route-independent output contract (every node typed, S8
+  namespaces — see [semantic-validations.md](semantic-validations.md)).
+
+A `mapping` failure means the record could not become a JSON-LD document at
+all (unparseable payload, RML failure, blank node, serialization error); a
+`validation` failure means it did, but the result is not conformant.
 
 Walk through investigating and replaying one in
 [docs/runbooks/dead-letter-replay.md](runbooks/dead-letter-replay.md).
@@ -166,11 +192,14 @@ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
 ### 2.4 Observability
 
 - `GET /healthz`, `GET /readyz` — liveness/readiness (state-based).
-- `GET /metrics` — Prometheus text format: `sembus_records_consumed_total`,
-  `sembus_records_published_total`, `sembus_records_dead_lettered_total`
-  (all tagged by `route`), `sembus_mapping_duration_seconds` /
-  `sembus_validation_duration_seconds` (p50/p95/p99), and a `sembus_build_info`
-  gauge carrying the artefact versions as labels.
+- `GET /metrics` — Prometheus text format, per `route` (spec §8.4):
+  `sembus_records_consumed_total`, `sembus_records_mapped_total`,
+  `sembus_records_validated_total`, `sembus_records_published_total`,
+  `sembus_records_dead_lettered_total` (also tagged `stage`);
+  `sembus_mapping_duration_seconds`, `sembus_serialization_duration_seconds`,
+  `sembus_validation_duration_seconds` (p50/p95/p99); and a
+  `sembus_build_info` gauge carrying the artefact versions as labels.
+  Stage-2 latency is mapping + serialization.
 - `GET /artefacts` — pinned versions and the full routing table, including
   disabled routes.
 
@@ -236,7 +265,9 @@ shp:PackagingOrderShape a sh:NodeShape ;
 
 Remember: a new required property is useless until the mapping actually
 populates it (§3.2) — SHACL only checks what the graph contains, it doesn't
-pull data from the source payload.
+pull data from the source payload. And it must be declared in the ontology
+under `artefacts/ontologies/` first: the pipeline refuses to start when a
+shape uses an undeclared term (§1.5).
 
 **Verify the change:**
 
@@ -341,8 +372,12 @@ nothing about an existing route changes.
 
    The registry loader rejects the change outright if: the id or source
    topic is already claimed by another enabled route, the route would write
-   back to its own source topic, or the mapping/shapes/context files don't
-   exist — so a typo fails at startup, not silently at runtime.
+   back to its own source topic, its semantic and dead-letter topics are the
+   same, it consumes another route's output topic, or the mapping/shapes/
+   context files don't exist — so a typo fails at startup, not silently at
+   runtime. Every vocabulary term the new mapping and shapes use must also
+   be declared in `artefacts/ontologies/` (§1.5), and the route's three
+   topics must be provisioned before the new version is deployed.
 
 4. **Add sample payloads** under `artefacts/tests/logistics/` and a test
    class mirroring `ManufacturingCaseTest`/`RoutingRegistryTest` — the new

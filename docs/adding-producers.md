@@ -65,8 +65,16 @@ needed, it's a separate, explicit conversation (see
    larger/more complex than the manufacturing case — see
    [docs/benchmarks/](benchmarks/) for the tool and the existing report for
    the format.
-7. **Deployed** — `artefacts/manifest.yaml` bumped, image/ConfigMap rolled
-   out (S10). Your topic starts being read from the moment the new route
+7. **Topics provisioned** — the route's source, semantic and dead-letter
+   topics must exist, with explicit retention, *before* the new pipeline
+   version is rolled out: the layer never creates topics and refuses to start
+   if one is missing (spec §7). Give the semantic topic the same partition
+   count as your source topic if you want per-key ordering preserved end to
+   end.
+8. **Deployed** — `artefacts/manifest.yaml` bumped, image/ConfigMap rolled
+   out (S10). At startup the pipeline also checks that every ontology term
+   your mapping and shapes use is declared in the ontologies — a typo stops
+   the deployment rather than producing silently unvalidated output. Your topic starts being read from the moment the new route
    config reaches a running pipeline instance; nothing on your side changes
    at this point either.
 
@@ -103,6 +111,13 @@ None of this blocks onboarding — a payload that doesn't follow these can
 still be mapped, sometimes with more mapping effort (or, as in the
 `operator_order_lists` case, with a documented gap rather than a mapping at
 all) rather than a rejection.
+
+## Headers on your records
+
+Your record headers pass through to the semantic and dead-letter records
+unchanged (useful for tracing — `traceparent` etc.), **except** anything in
+the `ai4work.*` namespace, which is reserved for the pipeline's own
+provenance and version headers and is never inherited.
 
 ## What you get once it's live
 

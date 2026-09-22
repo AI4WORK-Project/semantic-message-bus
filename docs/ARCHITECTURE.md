@@ -62,13 +62,13 @@ the mappings.
 
 | Package | Responsibility |
 |---|---|
-| `app` | `Main` — boot sequence: load artefacts, build the topology, start Kafka Streams, serve the admin endpoints |
-| `config` | `PipelineConfig` (env-driven runtime config), `ArtefactManifest`, `KafkaClientProperties` (the mTLS/SASL escape hatch) |
+| `app` | `Main` — boot sequence: load and cross-check artefacts, build the topology (loading every route's artefacts eagerly), verify topics exist (`TopicVerifier`), start Kafka Streams, serve the admin endpoints |
+| `config` | `PipelineConfig` (env-driven runtime config), `ArtefactManifest` (versions + S8 namespaces), `ArtefactConsistency` (deploy-time check: ontology version pin, every mapping/shape term declared in the ontologies), `KafkaClientProperties` (the mTLS/SASL escape hatch) |
 | `routing` | `RoutingRegistry`/`Route` — parses and validates `routing.yaml`; this is what makes S14 ("untouched topics") enforceable rather than just a promise |
 | `mapping` | `RmlMappingEngine` (wraps CARML), `RmlSourceRewriter` (adapts engine-neutral RML to CARML's stream-source form), `OutputInvariants` (defensive no-blank-node check, S7) |
-| `validation` | `ShapeValidator` (wraps Jena SHACL), `ValidationOutcome` |
+| `validation` | `ShapeValidator` (Jena SHACL + the output contract, one merged report), `OutputContract` (§4.3 typed nodes, S8 namespaces — checks no domain shape can express), `ValidationOutcome` |
 | `serialization` | `JsonLdSerializer` — RDF → compacted, canonically-ordered JSON-LD (Titanium) |
-| `topology` | `SemanticTopologyBuilder` (wires one branch per route), `SemanticProcessor` (the per-record map→validate→publish/quarantine logic), `RouteArtefacts` (one loaded set of engines per route) |
+| `topology` | `SemanticTopologyBuilder` (wires one branch per route), `SemanticProcessor` (the per-record map→validate→publish/quarantine logic), `RouteArtefacts` (the engines for one route — one set per stream task, never shared between threads) |
 | `model` | `SemanticHeaders`, `FailureStage`, `DeadLetterEnvelope` — the wire contracts |
 | `observability` | `PipelineMetrics` (Prometheus), `AdminServer` (`/healthz`, `/readyz`, `/metrics`, `/artefacts`) |
 
@@ -112,10 +112,14 @@ lays out six phases. Where this repository actually is:
 |---|---|
 | P0 — foundations | ✅ Done |
 | P1 — validation core (manufacturing case) | ✅ Done, verified against a real Kafka broker |
-| P2 — benchmarking & hardening | 🟡 Partial — see [docs/benchmarks/](benchmarks/) for the mapping/validation throughput benchmark; multi-instance operation against a real cluster and a demonstrated rolling upgrade are not yet done |
-| P3 — consumer enablement | ❌ Not started — no real downstream consumer exists yet |
+| P2 — benchmarking & hardening | 🟡 Benchmark baseline ([benchmarks/](benchmarks/)); **multi-instance rolling upgrade to a new ontology version with no message loss demonstrated** (E2E-12). No throughput target exists to verify against (Q6) |
+| P3 — consumer enablement | 🟡 Exit criterion demonstrated with a reference consumer that reacts by ontology class (E2E-10); no real AI4Work component onboarded yet |
 | P4 — knowledge graph (optional) | ❌ Not started, by design (S5) — deployed only if a pilot needs it |
 | P5 — additional domains | ❌ Not started — `manufacturing-schedule` is the only route |
+
+The requirement-by-requirement status, with the test behind each claim, is
+[spec-conformance.md](spec-conformance.md); the end-to-end suite is
+[testing/E2E-TEST-PLAN.md](testing/E2E-TEST-PLAN.md).
 
 See [findings.md](findings.md) for known gaps within what *is* built
 (the unmapped `sws:assignedTo` field, the placeholder ontology, etc.).

@@ -9,9 +9,10 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The counters and latencies of spec SEM-01 §8.4: records consumed, published
- * and dead-lettered per route, mapping and validation latency percentiles, and
- * the artefact versions in use.
+ * The counters and latencies of spec SEM-01 §8.4: records consumed, mapped,
+ * validated, published and dead-lettered per route; mapping and validation
+ * latency percentiles (plus serialization, the stage-2 cost the P2 benchmark
+ * found dominant — docs/findings.md F5); and the artefact versions in use.
  */
 public final class PipelineMetrics {
 
@@ -32,6 +33,14 @@ public final class PipelineMetrics {
         counter("sembus.records.consumed", Tags.of("route", routeId)).increment();
     }
 
+    public void mapped(String routeId) {
+        counter("sembus.records.mapped", Tags.of("route", routeId)).increment();
+    }
+
+    public void validated(String routeId) {
+        counter("sembus.records.validated", Tags.of("route", routeId)).increment();
+    }
+
     public void published(String routeId) {
         counter("sembus.records.published", Tags.of("route", routeId)).increment();
     }
@@ -42,6 +51,10 @@ public final class PipelineMetrics {
 
     public Timer mappingTimer(String routeId) {
         return timer("sembus.mapping.duration", routeId);
+    }
+
+    public Timer serializationTimer(String routeId) {
+        return timer("sembus.serialization.duration", routeId);
     }
 
     public Timer validationTimer(String routeId) {

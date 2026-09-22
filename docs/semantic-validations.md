@@ -17,6 +17,34 @@ turns every message into a dead-letter one.
 Shapes are validated **once per message, on the hot path** (spec §4.1 stage
 3) — this is the single fact that governs every decision below.
 
+## What every route gets without writing a shape
+
+Two layers of validation run on every record, and their results land in the
+same SHACL report (so the dead-letter envelope has one format):
+
+1. **The route's shapes** (`artefacts/shapes/<domain>/*.shapes.ttl`) —
+   everything in this document.
+2. **The output contract** (`OutputContract`, spec §4.3 and S8) — checks no
+   domain shape can express, because a shape only sees the nodes it targets:
+
+| Check | Why | Report component |
+|---|---|---|
+| Every node has an `rdf:type` | §4.3 promises "typed nodes each carrying an `@id`". An untyped node is invisible to every `sh:targetClass` shape and would otherwise be published unvalidated — typically a reference to an entity the event does not describe | `contract:TypedNodeConstraintComponent` |
+| Every individual is in the instance namespace | S8 — individuals and vocabulary never share a namespace | `contract:InstanceNamespaceConstraintComponent` |
+| Every property and class is in a vocabulary namespace | S8 | `contract:VocabularyNamespaceConstraintComponent` |
+
+(`contract:` is `https://ontology.ai4work.eu/shapes/contract#`; the
+namespaces come from `artefacts/manifest.yaml`.) The contract is not
+optional and not configurable per route — it is part of the message
+contract consumers rely on.
+
+And one check at deployment rather than per record: **every class and
+property a shape (or mapping) uses must be declared in the ontologies under
+`artefacts/ontologies/`**, and the ontologies' `owl:versionInfo` must match
+the manifest. A shape targeting `msws:PackingOrder` when the ontology says
+`msws:PackagingOrder` stops the pipeline from starting, instead of silently
+validating nothing.
+
 ## v1 scope: three constraint kinds, deliberately
 
 Spec §8.1 restricts v1 to **cardinality, datatype, and class membership**
@@ -43,6 +71,10 @@ before merging** and note the before/after in a new report under
 All examples below are excerpted from or modeled on
 [`artefacts/shapes/msws/schedule.shapes.ttl`](../artefacts/shapes/msws/schedule.shapes.ttl)
 — copy the real file's prefixes, not these snippets in isolation.
+Some examples use **illustrative properties** (`msws:hasPriority`,
+`msws:hasStatus`, `msws:hasBatchCode`) that the ontology does not declare:
+declare a property in `artefacts/ontologies/` (and populate it in the
+mapping) before a shape uses it, or the pipeline refuses to start.
 
 **Required, single-valued property:**
 ```turtle
@@ -116,6 +148,21 @@ sh:property [
 ] .
 ```
 
+**Whatever points at X must itself be well-formed** — `sh:targetSubjectsOf`
+targets every subject of a property, typed or not, which makes it the tool
+for references whose *source* may be missing from the event. This is the
+shipped fix for replenishments whose `trigger_order_id` names an order the
+schedule does not contain (spec-conformance R4):
+```turtle
+shp:WaitingTaskShape a sh:NodeShape ;
+    sh:targetSubjectsOf msws:waitsForTask ;
+    sh:nodeKind sh:IRI ;
+    sh:class msws:FillingTask ;
+    sh:message "A replenishment's trigger_order_id must name an order in the same schedule: whatever waits for a replenish task must be a filling task typed in this event." .
+```
+(The output contract would also reject the untyped node; the shape adds the
+domain-specific explanation an operator actually needs.)
+
 **A whole new node shape** for a class not covered yet — every shape file
 targets classes with `sh:targetClass`, and every one should carry
 `sh:nodeKind sh:IRI` at the node level too, not just on object properties:
@@ -126,6 +173,14 @@ shp:ReplenishTaskShape a sh:NodeShape ;
     sh:property [ ... ] ;
     sh:property [ ... ] .
 ```
+
+## Severity: a warning still quarantines
+
+SHACL defines a graph as conformant only if validation produces **no
+results at all**, whatever their `sh:severity`. A shape marked
+`sh:severity sh:Warning` or `sh:Info` therefore still sends the record to
+the dead-letter topic. There is no "publish with warnings" path in v1 —
+express only constraints you mean as hard requirements.
 
 ## Writing `sh:message`
 
@@ -171,9 +226,14 @@ shape. Write it as an instruction, not a restatement of the constraint:
   shape can't tell a blank node from a proper reference — it'll pass
   something S7 says should never exist.
 - **Targeting the wrong class.** `sh:targetClass` must match a `@type` the
-  mapping actually assigns via `[a, msws:SomeClass]` — a typo here means the
-  shape silently validates nothing (SHACL doesn't error on a target class
-  with zero instances in the graph; it just has nothing to check).
+  mapping actually assigns via `[a, msws:SomeClass]`. A class the ontology
+  doesn't declare is caught at startup; a *declared but wrong* class is not —
+  SHACL doesn't error on a target with zero instances, it just has nothing
+  to check. The golden-file test (`valid-schedule.expected.ttl`) plus a
+  deliberately bad fixture that must fail are what catch this.
+- **Relying on `sh:targetClass` for references.** A node that is only ever
+  *referenced*, never typed, is invisible to class-targeted shapes; use
+  `sh:targetSubjectsOf` / `sh:targetObjectsOf` (see the cookbook).
 - **One shape file per domain growing unreadable.** Split by sub-domain
   (`shapes/msws/schedule.shapes.ttl`, `shapes/msws/inventory.shapes.ttl`, …)
   the same way mappings are split, rather than one file for an entire

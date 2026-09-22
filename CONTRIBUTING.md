@@ -60,17 +60,34 @@ Streams 4.3.0 / Jena 5.6.0 stack needs it.
    existing reports for the format) if you changed something that plausibly
    affects performance (a new SPARQL-based shape constraint, a much larger
    mapped graph, a new serialization step).
-4. **Bump `artefacts/manifest.yaml`** if you changed anything under
+4. **Keep the artefact set consistent.** Every class or property in a
+   vocabulary namespace that a mapping or shape uses must be declared in
+   `artefacts/ontologies/`, and every ontology's `owl:versionInfo` must equal
+   `manifest.yaml`'s `ontologyVersion` — the pipeline refuses to start
+   otherwise (`ArtefactConsistencyTest` catches it in `mvn test`).
+   If your change alters what the manufacturing mapping produces, update the
+   reviewed golden graph `artefacts/tests/manufacturing/valid-schedule.expected.ttl`
+   deliberately and say why in the PR.
+5. **Bump `artefacts/manifest.yaml`** if you changed anything under
    `artefacts/ontologies/`, `mappings/`, or `shapes/` — this is what travels
    in the `ai4work.*.version` headers (S11) and what a rollback pins to
    (S10). A PR that changes an artefact without bumping its version number
    in the manifest will be asked to fix that before merge.
-5. **Add a fixture, not just an assertion**, for mapping/shape changes — a
+6. **Add a fixture, not just an assertion**, for mapping/shape changes — a
    sample payload under `artefacts/tests/<domain>/` that exercises the new
    behavior, alongside the test. See `ManufacturingCaseTest` for the
    pattern: one payload that should conform, one that shouldn't and names
    the specific constraint that fails it.
-6. **New Kubernetes-facing config?** Re-render the Helm chart and check it
+7. **Changed runtime behaviour** (topology, processor, headers, envelope,
+   startup checks, Kafka configuration)? Run the end-to-end suite against a
+   real broker and attach the `summary.md` to the PR:
+   ```bash
+   ./e2e/run-e2e.sh
+   ```
+   A new behaviour gets a new scenario (see
+   [docs/testing/E2E-TEST-PLAN.md §10](docs/testing/E2E-TEST-PLAN.md#10-extending-the-suite))
+   and a row in [docs/spec-conformance.md](docs/spec-conformance.md).
+8. **New Kubernetes-facing config?** Re-render the Helm chart and check it
    both with and without the new value set:
    ```bash
    docker run --rm -v "$PWD/deploy/helm/semantic-bus":/chart alpine/helm:3.16.2 lint /chart
@@ -115,6 +132,10 @@ Streams 4.3.0 / Jena 5.6.0 stack needs it.
 - `SemanticTopologyBuilderTest` uses `TopologyTestDriver` to exercise the
   *real* wired topology end to end (no mocking of Kafka) — prefer extending
   that pattern over adding narrower mocks when testing a new route.
+- End-to-end tests (`pipeline/src/test/java/.../e2e/`, tag `e2e`, `*IT`) need
+  a running stack and are excluded from `mvn test`; `e2e/run-e2e.sh` runs
+  them with `-Pe2e`. They correlate outputs to inputs through the provenance
+  headers — never by "latest record on the topic".
 - The benchmark (`pipeline/src/test/java/.../benchmark/`) is deliberately
   **not** a JUnit test — it has no pass/fail assertion to make (spec §8.1:
   no target exists yet). Don't wire it into `mvn test`; it's a standalone

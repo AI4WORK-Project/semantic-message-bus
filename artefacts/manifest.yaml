@@ -2,7 +2,21 @@
 # pins exactly one of these (S10); the values below travel with every
 # record the pipeline produces (S11, §4.3 headers) and are reported on
 # the pipeline's /artefacts endpoint (P0 exit criterion).
-artefactsVersion: 0.1.0
+#
+# ontologyVersion must equal the owl:versionInfo of every ontology under
+# ontologies/ — the pipeline refuses to start otherwise, so the version a
+# consumer reads in ai4work.ontology.version is the one actually loaded.
+artefactsVersion: 0.2.0
 ontologyVersion: 0.1.0-placeholder
 mappingsVersion: 0.1.0
-shapesVersion: 0.1.0
+shapesVersion: 0.2.0
+
+# S8 / Q1: individuals live in the instance namespace, classes and
+# properties in the vocabulary namespaces — never mixed. Enforced on every
+# record (contract check) and at startup against the mappings and shapes.
+# Placeholder base URIs pending Q1.
+namespaces:
+  instance: https://data.ai4work.eu/
+  vocabulary:
+    - https://ontology.ai4work.eu/msws#
+    - https://ontology.ai4work.eu/sws#

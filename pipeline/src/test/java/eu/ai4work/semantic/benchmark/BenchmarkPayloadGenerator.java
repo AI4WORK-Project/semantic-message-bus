@@ -32,32 +32,36 @@ public final class BenchmarkPayloadGenerator {
         return batch(seq, 1);
     }
 
-    /** {@code orderCount} orders (and matching replenishments) in one event. */
+    /**
+     * {@code orderCount} orders (and matching replenishments) in one event.
+     *
+     * <p>Box types repeat across orders, so each distinct box type is listed
+     * once, with dimensions derived from the box type itself: a box type has
+     * one shape (the manufacturing shapes require exactly one width, height
+     * and depth per box shape), whatever order references it.
+     */
     public static byte[] batch(long seq, int orderCount) {
         String date = BASE_DATE.plusDays(seq % 365).toString();
         String operator = "op_" + (seq % 50);
-        StringBuilder boxes = new StringBuilder();
+        java.util.Map<String, String> boxes = new java.util.LinkedHashMap<>();
         StringBuilder orders = new StringBuilder();
         StringBuilder replenishments = new StringBuilder();
         StringBuilder operatorOrderIds = new StringBuilder();
 
         for (int i = 0; i < orderCount; i++) {
             long orderId = seq * 1000 + i;
-            String boxType = "box_" + (orderId % 7);
+            int boxIndex = (int) (orderId % 7);
+            String boxType = "box_" + boxIndex;
             int drawer = (int) (orderId % 12);
-            int width = 200 + (int) (orderId % 300);
-            int height = 150 + (int) (orderId % 200);
-            int depth = 100 + (int) (orderId % 150);
+            boxes.putIfAbsent(boxType, """
+                    {"type":"%s","size":{"width":%d,"height":%d,"depth":%d}}""".formatted(
+                    boxType, 200 + boxIndex * 30, 150 + boxIndex * 20, 100 + boxIndex * 10));
 
             if (i > 0) {
-                boxes.append(',');
                 orders.append(',');
                 replenishments.append(',');
                 operatorOrderIds.append(',');
             }
-            boxes.append("""
-                    {"type":"%s","size":{"width":%d,"height":%d,"depth":%d}}""".formatted(
-                    boxType, width, height, depth));
             orders.append("""
                     {"order_id":%d,"box_type":"%s","due_date":"%sT14:00:00"}""".formatted(
                     orderId, boxType, date));
@@ -72,7 +76,8 @@ public final class BenchmarkPayloadGenerator {
                 "boxes":[%s],"orders":[%s],\
                 "operator_order_lists":{"%s":[%s]},\
                 "replenishments":[%s]}""".formatted(
-                date, operator, boxes, orders, operator, operatorOrderIds, replenishments);
+                date, operator, String.join(",", boxes.values()), orders, operator, operatorOrderIds,
+                replenishments);
         return json.getBytes(StandardCharsets.UTF_8);
     }
 }
