@@ -46,7 +46,7 @@ curl localhost:8080/artefacts
 {
   "pipelineVersion": "dev",
   "state": "RUNNING",
-  "artefacts": { "artefactsVersion": "0.1.0", "ontologyVersion": "0.1.0-placeholder", ... },
+  "artefacts": { "artefactsVersion": "0.3.0", "ontologyVersion": "0.2.0-placeholder", ... },
   "routes": [ { "id": "manufacturing-schedule", "enabled": true, "sourceTopic": "mfg.schedule.output", ... } ]
 }
 ```
@@ -81,7 +81,8 @@ All runtime config is environment variables, prefixed `SEMBUS_` (see
 | `SEMBUS_STREAM_THREADS` | `1` | Keep ≤ partition count of the busiest source topic (spec §7) |
 | `SEMBUS_PROCESSING_GUARANTEE` | `at_least_once` | Sufficient by design (S7/§8.3); `exactly_once_v2` costs throughput |
 | `SEMBUS_ADMIN_PORT` | `8080` | Health/metrics/artefacts HTTP server |
-| `SEMBUS_JSONLD_PRETTY` | `true` | Set `false` in production to shrink records |
+| `SEMBUS_JSONLD_PRETTY` | `true` | Set `false` in production to halve record size (Helm already does) |
+| `SEMBUS_MAX_RECORD_BYTES` | `1000000` | Largest record the pipeline produces; larger JSON-LD is dead-lettered with the size in the reason, envelopes degrade to fit (findings F11). Raise only together with the topics' `max.message.bytes` |
 | `SEMBUS_VERIFY_TOPICS` | `true` | Refuse to start unless every source/semantic/dead-letter topic of the enabled routes exists (§1.5) |
 | `SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS` | `30` | How long that check waits for the broker |
 | `SEMBUS_KAFKA_PROPERTIES_FILE`, `SEMBUS_KAFKA_<PROPERTY>` | — | Any Kafka client property (security, tuning), e.g. `SEMBUS_KAFKA_SECURITY_PROTOCOL=SASL_SSL` → `security.protocol` — see [PRODUCTION.md §2](PRODUCTION.md) |
@@ -139,8 +140,8 @@ Every record — semantic or dead-letter — carries these headers
 | Header | Example | Purpose |
 |---|---|---|
 | `ai4work.route.id` | `manufacturing-schedule` | Which routing-registry entry produced this |
-| `ai4work.ontology.version` | `0.1.0-placeholder` | Lets consumers handle a mixed-version window during rollout (S11) |
-| `ai4work.mapping.version` / `.shapes.version` | `0.1.0` | Same, per artefact |
+| `ai4work.ontology.version` | `0.2.0-placeholder` | Lets consumers handle a mixed-version window during rollout (S11) |
+| `ai4work.mapping.version` / `.shapes.version` | `0.2.0` / `0.3.0` | Same, per artefact |
 | `ai4work.pipeline.version` | `0.1.0` | Release that produced the record |
 | `ai4work.source.topic` / `.partition` / `.offset` | `mfg.schedule.output` / `0` / `42` | Exact provenance back to the original record |
 
@@ -166,8 +167,17 @@ and `ai4work.failure.reason` (a short summary), and a JSON envelope body
   namespaces — see [semantic-validations.md](semantic-validations.md)).
 
 A `mapping` failure means the record could not become a JSON-LD document at
-all (unparseable payload, RML failure, blank node, serialization error); a
-`validation` failure means it did, but the result is not conformant.
+all (unparseable payload, RML failure, blank node, serialization error, or a
+document larger than `SEMBUS_MAX_RECORD_BYTES`); a `validation` failure
+means it did, but the result is not conformant.
+
+The envelope itself never exceeds `SEMBUS_MAX_RECORD_BYTES`: when it would,
+it drops `mappedJsonLd` first, then truncates `validationReport`, and only as
+a last resort omits the original payload, pointing at the source
+topic/partition/offset instead (`originalPayloadEncoding: "omitted"`). Every
+omission is recorded in the envelope (`mappedJsonLdOmitted`,
+`validationReportTruncated`, `originalPayloadOmitted`;
+[findings.md](findings.md) F11).
 
 Walk through investigating and replaying one in
 [docs/runbooks/dead-letter-replay.md](runbooks/dead-letter-replay.md).
@@ -225,13 +235,16 @@ beyond the quick recipe below.
 
 Constraints live in `artefacts/shapes/<domain>/<name>.shapes.ttl`, one
 `sh:NodeShape` per ontology class, targeted with `sh:targetClass`. v1 scope
-is deliberately narrow — **cardinality, datatype, and class-membership
-only** (spec §8.1): no `sh:sparql` constraints, because shapes run on the
-hot path, once per message.
+is deliberately narrow — **cardinality, datatype, value ranges and
+class membership** (spec §8.1, Q4), in SHACL Core only: no `sh:sparql`
+constraints, because shapes run on the hot path, once per message. Rules
+that relate two nodes are still possible in SHACL Core (`sh:equals` on a
+sequence path, `sh:or`); the shipped shapes use both — see
+[semantic-validations.md](semantic-validations.md#the-shipped-manufacturing-shapes).
 
 **Example — require `msws:hasOrderID` to be positive**, on top of the
 existing type/cardinality check in
-[artefacts/shapes/msws/schedule.shapes.ttl](../artefacts/shapes/msws/schedule.shapes.ttl):
+[artefacts/shapes/msws/fbk-solution.shapes.ttl](../artefacts/shapes/msws/fbk-solution.shapes.ttl):
 
 ```turtle
 shp:PackagingOrderShape a sh:NodeShape ;
@@ -241,10 +254,13 @@ shp:PackagingOrderShape a sh:NodeShape ;
         sh:path msws:hasOrderID ;
         sh:datatype xsd:integer ;
         sh:minCount 1 ; sh:maxCount 1 ;
-        sh:minExclusive 0 ;                                    # <-- added
-        sh:message "Order id must be a positive xsd:integer." ; # <-- updated
+        sh:minExclusive 0 ;                                               # <-- added
+        sh:message "A packaging order must carry exactly one positive xsd:integer order id." ; # <-- updated
     ] ;
-    ... # unchanged properties below
+    sh:property [
+        sh:path msws:hasPackagingBox ;
+        ...                                  # unchanged
+    ] .
 ```
 
 **Example — add a brand-new constrained property** to an existing shape
@@ -292,32 +308,38 @@ Mappings are RML, authored in YARRRML, under
 triples map: a JSONPath `iterator` over the source payload, a subject
 template (`s:`), and a list of predicate/object pairs (`po:`).
 
-**Example — the scheduler payload grows an `assigned_line` field on each
-order**, and MSWS gains `msws:onLine` for it:
+**Example — the scheduler adds an `assigned_line` field to each entry of an
+operator's `orders` list** (`{"id": 15, "box": "A", "assigned_line": "L2"}`),
+and MSWS gains `msws:onLine` for it:
 
 1. Add the ontology property (in the real `msws.ttl`, once TTS delivers it;
    in the placeholder subset under `artefacts/ontologies/`, for now — see
    [findings.md](findings.md) F3).
 2. Extend the `order` mapping in
-   [schedule.yarrrml.yml](../artefacts/mappings/msws/schedule.yarrrml.yml):
+   [fbk-solution.yarrrml.yml](../artefacts/mappings/msws/fbk-solution.yarrrml.yml):
 
    ```yaml
      order:
        sources:
          - access: mfg-schedule-output
            referenceFormulation: jsonpath
-           iterator: "$.orders[*]"
-       s: https://data.ai4work.eu/order/$(order_id)
+           iterator: "$.operator_order_lists[*].orders[*]"
+       s: https://data.ai4work.eu/order/$(id)
        po:
          - [a, msws:PackagingOrder]
-         - [msws:hasOrderID, $(order_id), xsd:integer]
-         - [msws:hasDueDate, $(due_date), xsd:dateTime]
-         - [msws:hasPackagingBox, https://data.ai4work.eu/boxtype/$(box_type)~iri]
+         - [msws:hasOrderID, $(id), xsd:integer]
+         - [msws:hasPackagingBox, https://data.ai4work.eu/boxtype/$(box)~iri]
          - [msws:onLine, $(assigned_line)]          # <-- added (string literal)
    ```
 
    Use `~iri` on the object when linking to another individual (as
    `hasPackagingBox` does); omit it for a literal.
+
+   The field has to arrive *inside* a record the iterator visits. A value
+   that only exists by position — for example the columnar
+   `orders: {"date": [...], "order": [...]}` arrays, or the order of an
+   operator's list — cannot be joined to its order in RML
+   ([findings.md](findings.md) F9); ask the producer for a keyed form instead.
 
 3. **Recompile RML from YARRRML** — this is the step people forget, and CI
    catches it if you don't:
@@ -326,7 +348,7 @@ order**, and MSWS gains `msws:onLine` for it:
    ./tools/compile-mappings.sh
    ```
 
-   The pipeline loads `schedule.rml.ttl`, never the `.yarrrml.yml` directly;
+   The pipeline loads `fbk-solution.rml.ttl`, never the `.yarrrml.yml` directly;
    the routing registry's `mapping:` entry resolves a `.yarrrml.yml`
    reference to its compiled sibling automatically
    ([RoutingRegistry.resolveMapping](../pipeline/src/main/java/eu/ai4work/semantic/routing/RoutingRegistry.java)),
@@ -334,7 +356,10 @@ order**, and MSWS gains `msws:onLine` for it:
 
 4. Add or update a SHACL property constraint for the new field if it should
    be required (§3.1), and a sample payload under `artefacts/tests/` that
-   exercises it.
+   exercises it. Manufacturing fixtures must stay valid against FBK's JSON
+   Schema: a field the scheduler does not emit yet fails
+   `tools/check-fbk-contract.sh` ([testing/fbk-contract.md](testing/fbk-contract.md)).
+   Update the golden `valid-schedule.expected.ttl` in the same change.
 5. Bump `mappingsVersion` (and `ontologyVersion` if you touched the
    placeholder ontology) in `artefacts/manifest.yaml`.
 
@@ -401,10 +426,12 @@ generically and instantiate one `RouteArtefacts` per route.
 Only two situations should require code changes, and both are visible in
 [docs/findings.md](findings.md):
 
-- **A JSONPath/RML expressiveness gap** (e.g. F1 — iterating a JSON object's
+- **A JSONPath/RML expressiveness gap** (e.g. F9 — values that carry
+  meaning only by array position; F1 was the other classic, a JSON object's
   own keys). Fix at the payload level if you can (ask the producer to change
-  shape), not by adding procedural mapping logic — that's exactly the
-  heuristic-mapper failure mode S3 replaced.
+  shape — F1 went away because FBK's real contract uses the array form), not
+  by adding procedural mapping logic — that's exactly the heuristic-mapper
+  failure mode S3 replaced.
 - **A new logical-source format** (e.g. the source topic starts emitting
   Avro instead of JSON — see spec Q12). That's a new
   `LogicalSourceResolver` wired into

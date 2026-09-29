@@ -16,9 +16,18 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "semantic-bus.selectorLabels" . | nindent 8 }}
+        {{- include "semantic-bus.labels" . | nindent 8 }}
       annotations:
-        {{- toYaml .Values.podAnnotations | nindent 8 }}
+        {{- if .Values.metrics.scrapeAnnotations }}
+        # For Prometheus set-ups that discover pods by annotation rather than
+        # through the ServiceMonitor CRD.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.adminPort | quote }}
+        prometheus.io/path: /metrics
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -57,6 +66,10 @@ spec:
               value: {{ .Values.adminPort | quote }}
             - name: SEMBUS_PIPELINE_VERSION
               value: {{ .Values.image.tag | quote }}
+            - name: SEMBUS_JSONLD_PRETTY
+              value: {{ .Values.output.jsonldPretty | quote }}
+            - name: SEMBUS_MAX_RECORD_BYTES
+              value: {{ .Values.output.maxRecordBytes | int64 | quote }}
           {{- if eq .Values.artefacts.source "configMap" }}
             - name: SEMBUS_ARTEFACTS_DIR
               value: /artefacts-mounted

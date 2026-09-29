@@ -17,15 +17,17 @@ class BenchmarkPayloadGeneratorTest {
 
     @Test
     void generatedEventsConformToTheManufacturingShapes() {
-        RmlMappingEngine mapper = RmlMappingEngine.load(TestArtefacts.resolve("mappings/msws/schedule.rml.ttl"));
+        RmlMappingEngine mapper = RmlMappingEngine.load(TestArtefacts.resolve("mappings/msws/fbk-solution.rml.ttl"));
         ShapeValidator validator = ShapeValidator.load(
-                TestArtefacts.resolve("shapes/msws/schedule.shapes.ttl"), TestArtefacts.namespaces());
+                TestArtefacts.resolve("shapes/msws/fbk-solution.shapes.ttl"), TestArtefacts.namespaces());
 
         for (long seq : new long[] {0, 1, 7, 49, 364, 365, 123_456_789L}) {
             ValidationOutcome single = validator.validate(mapper.map(BenchmarkPayloadGenerator.singleOrder(seq)));
             assertThat(single.conforms()).as("singleOrder(" + seq + "): " + single.summary()).isTrue();
         }
-        ValidationOutcome batch = validator.validate(mapper.map(BenchmarkPayloadGenerator.batch(42, 10)));
-        assertThat(batch.conforms()).as("batch(42, 10): " + batch.summary()).isTrue();
+        for (int orders : new int[] {2, 10, 500}) { // 500 ~ one real FBK day
+            ValidationOutcome schedule = validator.validate(mapper.map(BenchmarkPayloadGenerator.schedule(42, orders)));
+            assertThat(schedule.conforms()).as("schedule(42, " + orders + "): " + schedule.summary()).isTrue();
+        }
     }
 }

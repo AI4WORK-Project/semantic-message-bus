@@ -21,11 +21,18 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      # SECURE (SASL/SCRAM + ACLs) is the secured-broker phase, E2E-S1…S3.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,SECURE://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,SECURE://kafka:9094
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SECURE:SASL_PLAINTEXT
+      KAFKA_SASL_ENABLED_MECHANISMS: SCRAM-SHA-512
+      KAFKA_LISTENER_NAME_SECURE_SCRAM___SHA___512_SASL_JAAS_CONFIG: org.apache.kafka.common.security.scram.ScramLoginModule required;
+      KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
+      # PLAINTEXT and CONTROLLER clients are ANONYMOUS: keep them unrestricted
+      # so only the SECURE listener is subject to ACLs.
+      KAFKA_SUPER_USERS: User:ANONYMOUS
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       CLUSTER_ID: c2VtYnVzLWUyZS1jbHVzdGVy
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -60,6 +67,18 @@ services:
         $$K --create --if-not-exists --topic semantic.dead-letter         --partitions 3 --replication-factor 1 --config retention.ms=2592000000
         $$K --create --if-not-exists --topic mfg.unrouted.topic           --partitions 1 --replication-factor 1
         $$K --create --if-not-exists --topic mfg.replenishment.alerts     --partitions 1 --replication-factor 1
+        # Secured-broker phase (secure/README.md): SCRAM users and the
+        # least-privilege ACL set proposed for Q8.
+        C="/opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092"
+        A="/opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092"
+        for u in sembus sembus-no-dlq; do
+          $$C --alter --entity-type users --entity-name $$u --add-config 'SCRAM-SHA-512=[password=sembus-e2e-secret]'
+          $$A --add --allow-principal User:$$u --operation Read --operation Describe --topic mfg.schedule.output
+          $$A --add --allow-principal User:$$u --operation Write --operation Describe --topic mfg.schedule.output.semantic
+          $$A --add --allow-principal User:$$u --operation Read --group ai4work-semantic-bus-secure
+        done
+        $$A --add --allow-principal User:sembus --operation Write --operation Describe --topic semantic.dead-letter
+        $$A --list --principal User:sembus
         $$K --describe --topic 'mfg.schedule.output|mfg.schedule.output.semantic|semantic.dead-letter|mfg.unrouted.topic|mfg.replenishment.alerts'
 
   pipeline:
@@ -85,6 +104,26 @@ services:
       - ./.work/artefacts-v2:/artefacts:ro
     ports:
       - "18081:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  # Secured-broker phase (E2E-S1): SASL/SCRAM through SEMBUS_KAFKA_PROPERTIES_FILE,
+  # least-privilege ACLs, own consumer group. Runs after the plaintext
+  # instances have stopped, so it does not double-publish.
+  pipeline-secure:
+    image: sembus-pipeline:e2e
+    profiles: ["secure"]
+    environment:
+      SEMBUS_BOOTSTRAP_SERVERS: kafka:9094
+      SEMBUS_APPLICATION_ID: ai4work-semantic-bus-secure
+      SEMBUS_AUTO_OFFSET_RESET: latest
+      SEMBUS_PIPELINE_VERSION: e2e-secure
+      SEMBUS_KAFKA_PROPERTIES_FILE: /config/kafka/sembus.properties
+    volumes:
+      - ./secure:/config/kafka:ro
+    ports:
+      - "18082:8080"
     depends_on:
       kafka:
         condition: service_healthy

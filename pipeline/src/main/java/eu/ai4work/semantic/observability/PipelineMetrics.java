@@ -4,9 +4,16 @@ import eu.ai4work.semantic.config.ArtefactManifest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.binder.jvm.JvmGcMetrics;
+import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics;
+import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
+import io.micrometer.core.instrument.binder.kafka.KafkaStreamsMetrics;
+import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
+import io.micrometer.core.instrument.binder.system.UptimeMetrics;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.streams.KafkaStreams;
 
 /**
  * The counters and latencies of spec SEM-01 §8.4: records consumed, mapped,
@@ -59,6 +66,23 @@ public final class PipelineMetrics {
 
     public Timer validationTimer(String routeId) {
         return timer("sembus.validation.duration", routeId);
+    }
+
+    /**
+     * JVM health plus Kafka Streams' own client metrics — above all
+     * {@code kafka_consumer_fetch_manager_records_lag_max}, the consumer lag
+     * that the chart's PrometheusRule alerts on (spec §8.4). Close the
+     * returned binder before closing the streams instance.
+     */
+    public AutoCloseable bindRuntime(KafkaStreams streams) {
+        new JvmMemoryMetrics().bindTo(registry);
+        new JvmGcMetrics().bindTo(registry);
+        new JvmThreadMetrics().bindTo(registry);
+        new ProcessorMetrics().bindTo(registry);
+        new UptimeMetrics().bindTo(registry);
+        KafkaStreamsMetrics streamsMetrics = new KafkaStreamsMetrics(streams);
+        streamsMetrics.bindTo(registry);
+        return streamsMetrics;
     }
 
     public String scrape() {

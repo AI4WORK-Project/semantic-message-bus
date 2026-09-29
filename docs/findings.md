@@ -8,51 +8,28 @@ in the spec (§12).
 
 ## F1 — `operator_order_lists` cannot express `sws:assignedTo`
 
-**Status:** open, unmapped.
+**Status:** resolved (2026-09-29) by mapping FBK's real contract (F8).
 
-The manufacturing payload (spec Annex A) gives operator→order assignment as
-`{"operator_order_lists": {"op_1": [15]}}` — the operator ID is a **JSON
-object key**, not a value. JSONPath (the referenceFormulation in use, per the
-technology stack §6) has no construct to bind an object's own keys as
-iteration values; `$.operator_order_lists.*` yields the *array* `[15]`, with
-the key `op_1` unrecoverable at that point in the expression.
-
-Consequences:
-- `sws:assignedTo` (task → operator) is **not populated** by the current
-  mapping. `msws:FillingTask` individuals are typed and linked to their order
-  and their blocking replenishment, but not to an operator.
-- The worked example in Annex A shows `sws:assignedTo` populated in its
-  target JSON-LD; the shipped mapping does not reproduce that edge for this
-  reason.
-
-Options for a real fix (not applied — needs an owner decision, not a
-workaround baked into the mapping):
-1. Ask FBK to change the payload shape to an array of
-   `{operator, orders: [...]}` records, which JSONPath can iterate normally.
-   Cheapest, but changes a producer's payload (tension with S14's spirit of
-   non-invasiveness, though S14 only protects consumers of *existing* topics,
-   not future payload evolution).
-2. Switch this one logical source to a mapping language/engine that can
-   iterate object keys (e.g. a custom `carml` `LogicalSourceResolver`, or a
-   pre-processing step that flattens `operator_order_lists` into an array
-   before the RML stage) — adds a moving part FTS/UNP would need to own.
-3. Leave unmapped, as done here, and document the gap for the pilot.
+Annex A gives operator→order assignment as `{"operator_order_lists": {"op_1": [15]}}`,
+with the operator ID as a JSON object key, which a JSONPath reference cannot bind.
+The scheduler's real output (FBK `instance_solution_schema.json`) uses the
+array form `[{"operator": 0, "orders": [{"id": 15, "box": "A"}]}]`,
+so the assignment is now mapped: `fillingtask/{orders[*].id}` with
+`sws:assignedTo operator/{operator}` — CARML expands the multi-valued subject
+template once per order. `FillingTaskShape` requires exactly one
+`sws:assignedTo` per filling task, which also catches an order listed under
+two operators (`ManufacturingCaseTest`, E2E-02).
 
 ## F2 — Root-level `schedule_date` has no obvious class in D4.2
 
-**Status:** resolved with a placeholder class; needs TTS confirmation.
+**Status:** moot (2026-09-29): the real contract has no root date (F8).
 
-The scheduler payload's `schedule_date` sits at the document root, describing
-the *batch* of orders/operators/replenishments, not any individual order or
-task. D4.2's chapter does not name a class for "the schedule as a whole".
-
-Introduced `msws:PackagingSchedule` / `msws:hasScheduleDate` in the
-placeholder ontology ([artefacts/ontologies/msws.ttl](../artefacts/ontologies/msws.ttl))
-so the field is not silently dropped. **This class does not exist in the
-authoritative ontology** and must be confirmed, renamed, or replaced once
-TTS delivers the real `msws.ttl` (spec line 400 already flags this
-verification step for existing properties; this is the same requirement
-extended to a property the mapping needed but Annex A does not show).
+Annex A's `schedule_date` does not exist in the scheduler's output: dates
+appear only per order, in the columnar `orders.date` array (F9). The
+placeholder `msws:PackagingSchedule` / `msws:hasScheduleDate` are no longer
+referenced by any mapping or shape; they stay in the placeholder ontology
+only until TTS delivers the real one. The need for a *schedule* individual
+did not go away, though — see F7 and Q16.
 
 ## F3 — Property names verified against the placeholder ontology only
 
@@ -64,9 +41,12 @@ authored."* No authoritative ontology exists yet (§1 explicitly puts
 ontology content out of scope for SEM-01), so
 [artefacts/ontologies/](../artefacts/ontologies/) contains a **minimal
 placeholder subset**, not the TTS deliverable. Every class and property the
-mapping and shapes reference is drawn from Annex A and the decisions log —
-`msws:PackagingSchedule` and `msws:hasScheduleDate` (F2) are the only
-additions beyond what Annex A shows.
+mapping and shapes reference is drawn from Annex A and the decisions log,
+plus the terms the real FBK contract needs that D4.2 does not name
+(`msws:Drawer`, `msws:hasBoxSize`, `msws:hasDrawerSize`, `msws:hasDrawerLevel`,
+`msws:isEnabled`, `msws:holdsBoxType`, `msws:replenishesDrawer`). Those are
+marked **PROPOSED** in `msws.ttl` and are a request to TTS (F8, Q17), not a
+decision.
 
 **Action before pilot use:** replace `artefacts/ontologies/*.ttl` wholesale
 with the TTS artefact, set `manifest.yaml`'s `ontologyVersion` to its
@@ -109,6 +89,10 @@ The pipeline now exports `sembus_serialization_duration_seconds` (p50/p95/p99)
 per route alongside the mapping and validation timers, so this can be
 watched in production rather than only in the benchmark.
 
+The [2026-09-29 re-run](benchmarks/P2-fbk-contract-2026-09-29.md) on the
+real FBK contract confirms it: serialization is 92 % of the 260 ms a
+500-order schedule takes.
+
 **Action:** before spending effort on shape/mapping optimization for
 throughput reasons, profile and optimize `JsonLdSerializer` first — it's
 where the time actually goes. Binary RDF (spec Q14, Jelly) is one option
@@ -145,35 +129,124 @@ change.
 
 ## F7 — Task IRIs omit the schedule date and the operator
 
-**Status:** open, documented deviation from spec §4.4 and Annex A.
+**Status:** open; deviation from spec §4.4 and Annex A. Now blocked on the
+producer, not on the mapping language.
 
 Spec §4.4 gives, as its example of a deterministic template, "a task
 individual from the schedule date, operator and order", and Annex A mints
-`d:fillingtask/2026-07-09/op_1/15` and `d:replenishtask/2026-07-09/drawer-3/15`.
-The mapping mints `d:fillingtask/15` and `d:replenishtask/15/drawer-3`.
+`d:fillingtask/2026-07-09/op_1/15`. The mapping mints `d:fillingtask/15`
+and `d:replenishtask/17/drawer-3`.
 
-Why: in RML with a JSONPath reference formulation, a triples map's
-references are scoped to the record its iterator selects. The task maps
-iterate `$.orders[*]` / `$.replenishments[*]`; `schedule_date` lives at the
-document root and is out of scope, and the operator is only available as an
-object key (F1). A root-level iterator with multi-valued references would
-bring the date into scope but produces a cartesian product (every task
-linked to every order) as soon as an event holds more than one order.
+Why, with the real contract (F8):
+- there is **no schedule date or schedule identifier** anywhere in the
+  scheduler's output — nothing to put in the IRI;
+- the operator *is* now in scope (F1), but it is a positional index (F10),
+  so putting it in the IRI would make identity depend on list order.
 
-Consequence: task identity is currently *order* identity. The IRIs are
-still deterministic and replay-stable (S7 holds — E2E-05), and within one
-event nothing collides. But if the same order is scheduled in two events
-for different dates, both events describe the same `d:fillingtask/15`; in
-an accumulating store (the optional knowledge graph, P4) its properties
-from both schedules would merge onto one individual.
+Consequence: task identity is *order* identity. The IRIs are deterministic
+and replay-stable (S7 holds — E2E-05), and nothing collides within one
+schedule. But when the same order is re-planned in a later schedule, both
+schedules describe the same `d:fillingtask/15`; in an accumulating store
+(the optional knowledge graph, P4) facts from both would merge onto one
+individual. The same missing identifier is why the solver metadata (Q16)
+has nothing to hang on.
 
-Options (owner decision — TTS with FBK):
-1. Declare it intended: one filling task per order, re-planning updates it.
-   Then update Annex A / §4.4 rather than the mapping.
-2. Have the producer carry `schedule_date` (and the operator, per F1) on each
-   order/replenishment record, so the templates can include them.
-3. Move to an RML engine/profile with logical views or parent references
-   (RML-LV), which can join the root field into the nested iteration.
+Options (owner decision — FBK with TTS; tracked as Q-N2 in
+[open-questions-plan.md](open-questions-plan.md)):
+1. **Recommended:** FBK adds a `schedule_id` (and ideally `created_at`) at
+   the root of the solution. Filling tasks then become
+   `d:schedule/{id}/fillingtask/{order}` and the solver metadata maps onto
+   `d:schedule/{id}`. A backwards-compatible producer change.
+2. The publisher (Q-N1) sets the Kafka record key to a schedule id and the
+   pipeline uses it. Needs a pipeline feature: the record key is not visible
+   to RML today.
+3. Declare order identity intended (re-planning updates the task) and amend
+   §4.4 / Annex A instead.
 
 The golden file `artefacts/tests/manufacturing/valid-schedule.expected.ttl`
 states this deviation, so a fix shows up as a deliberate golden-file change.
+
+## F8 — SEM-01 Annex A is not the scheduler's real contract
+
+**Status:** resolved in the artefacts (2026-09-29); spec text still to amend.
+
+Annex A was the only payload description available when the mapping was
+written. FBK's repository (AI4WORK-Project/manufacturing-scheduler, pinned
+at `f8495e9`) documents the real output of `POST /schedule`, and the two
+share almost no structure:
+
+| | Annex A | Real contract |
+|---|---|---|
+| root date | `schedule_date` | none |
+| operators | object keys `op_1` | `operators: <int>` + `operator_order_lists: [{operator: int, orders: [{id, box}]}]` |
+| orders | array of records with id, box, dimensions | **columnar**: `orders: {date:[], order:[], item:[], height:[], ...}` |
+| drawers | not modelled | `drawers: {lower_level/upper_level: [{drawer, size, enabled}]}` + `drawer_box_mapping` |
+| replenishments | `{drawer, box, start_time, blocks_order}` | `{drawer, box, order_id}` (no time) |
+| extra | – | `box_constructions`, `solver`, `is_solution_optimal`, `index_of_fragmentation` |
+
+The old mapping would have dead-lettered **every** real message. It has been
+replaced by `fbk-solution.yarrrml.yml` and `fbk-solution.shapes.ttl`, the
+fixtures were rewritten in the real shape, and
+[`tools/check-fbk-contract.sh`](../tools/check-fbk-contract.sh) now checks, in
+CI, that every fixture validates against FBK's JSON Schema and that FBK's own
+500-order example maps to a conformant graph
+([testing/fbk-contract.md](testing/fbk-contract.md)).
+
+**Action:** Annex A of SEM-01 should point at FBK's schema instead of
+restating a payload; the D4.8 §2.2.4 revision carries a comment to that effect.
+
+## F9 — Parts of the real contract are not mappable declaratively
+
+**Status:** open; accepted for the pilot, owner decision on the fix.
+
+JSONPath references in RML see values, never positions. Three parts of FBK's
+output encode meaning by position:
+- **`orders` is columnar** — `orders.order[i]`, `orders.date[i]`,
+  `orders.item[i]`, `orders.height[i]`… describe order *i*. Zipping parallel
+  arrays needs the index. So per-order date, item and dimensions are not
+  mapped; orders are typed from `operator_order_lists` (id and box type).
+- **Execution sequence** — the order of each operator's `orders` list is the
+  order the operator works in. `sws:hasNextTask` (or a sequence number) needs
+  the position. This is also why the D4.8 claim "a SPARQL query can retrieve
+  an operator's executable work sequence" does not hold yet.
+- **`box_constructions`** — an integer array with no key; `msws:FormingTask`
+  (box forming) therefore cannot be minted (Q-N4).
+
+Options: (1) FBK emits row-form orders and an explicit `position` per list
+entry (cheapest, backwards-compatible if added alongside); (2) a declared,
+versioned pre-processing step (a JSON→JSON transform before RML) — a new
+moving part the spec does not have; (3) RML-LV (logical views with
+`rml:index`), once CARML supports it.
+
+## F10 — Operator identifiers are positional indices
+
+**Status:** open; semantic concern for consumers, owner FBK / pilot.
+
+`operator_order_lists[].operator` is an integer `0..operators-1` — an index
+into this solution, not a person or a station. `d:operator/0` in two
+schedules is not necessarily the same human; an accumulating store would
+merge them. The mapping types the individual `msws:FillOperator` and
+`sws:HumanActor` as the spec asks, but consumers must treat operator IRIs as
+*schedule-local* until the producer supplies a stable identity (or F7 option 1
+scopes them under the schedule: `d:schedule/{id}/operator/0`). The WP5
+consumer (`ReplenishmentAlertConsumer`) only uses them to group alerts within
+one schedule, which is safe.
+
+## F11 — Real messages approach Kafka's default record size
+
+**Status:** resolved with guardrails (2026-09-29).
+
+FBK's 500-order example is 124 KB and maps to 3,593 triples: 156 KB of
+compact JSON-LD, 328 KB pretty-printed. Kafka's default maximum record is
+about 1 MiB (producer `max.request.size`, topic `max.message.bytes`), so a
+pilot-sized schedule of ~1,500 orders would already fail if pretty-printed —
+and a producer rejection used to fail the stream task on the same input
+forever. Now:
+- `SEMBUS_MAX_RECORD_BYTES` (default 1,000,000): a larger semantic document
+  is dead-lettered at stage `mapping` with the size in the reason;
+- the dead-letter envelope never exceeds it either: it drops the mapped
+  JSON-LD first, then truncates the SHACL report, and only as a last resort
+  omits the original payload (pointing at source topic/partition/offset),
+  recording every omission in the envelope;
+- the producer's `max.request.size` is raised to match the limit;
+- Helm defaults to compact JSON-LD (`output.jsonldPretty: false`).

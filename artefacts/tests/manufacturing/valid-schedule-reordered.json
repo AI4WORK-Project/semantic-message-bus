@@ -1,10 +1,23 @@
 {
-  "replenishments": [
-    { "start_time": "2026-07-09T11:30:00", "trigger_order_id": 15, "box": "box_A", "drawer": 3 }
+  "solver": { "user_time": 2.5, "best_objective_bound": 1.0, "objective_value": 1.0 },
+  "replenishments": [ { "order_id": 17, "box": "F", "drawer": 3 } ],
+  "drawer_box_mapping": [ { "box": "F", "drawer": 3 }, { "box": "A", "drawer": 1 }, { "box": "B", "drawer": 2 } ],
+  "operator_order_lists": [
+    { "orders": [ { "box": "B", "id": 16 }, { "box": "A", "id": 18 } ], "operator": 1 },
+    { "orders": [ { "box": "A", "id": 15 }, { "box": "F", "id": 17 } ], "operator": 0 }
   ],
-  "operator_order_lists": { "op_1": [15] },
-  "orders": [ { "due_date": "2026-07-09T14:00:00", "box_type": "box_A", "order_id": 15 } ],
-  "boxes": [ { "size": { "depth": 150, "height": 200, "width": 300 }, "type": "box_A" } ],
-  "operators": ["op_1"],
-  "schedule_date": "2026-07-09"
+  "orders": {
+    "box": ["A", "B", "F", "A"], "depth": [250, 200, 120, 90], "width": [150, 110, 80, 50],
+    "height": [176, 120, 90, 60], "item": [3684, 3685, 3690, 3701], "order": [15, 16, 17, 18],
+    "date": ["2026-07-09", "2026-07-09", "2026-07-09", "2026-07-09"]
+  },
+  "drawers": {
+    "upper_level": [ { "enabled": false, "size": "S", "drawer": 4 }, { "enabled": true, "size": "M", "drawer": 3 } ],
+    "lower_level": [ { "enabled": true, "size": "L", "drawer": 2 }, { "enabled": true, "size": "L", "drawer": 1 } ]
+  },
+  "boxes": [ { "size": "S", "box": "F" }, { "size": "L", "box": "A" }, { "size": "M", "box": "B" } ],
+  "minimum_remaining_boxes": 0, "is_solution_optimal": true, "index_of_fragmentation": 0.0,
+  "box_filling_durations": [ { "filling_duration": 15, "box": "A" }, { "filling_duration": 12, "box": "B" }, { "filling_duration": 8, "box": "F" } ],
+  "drawer_capacities": [ { "capacity": 50, "box": "A" }, { "capacity": 60, "box": "B" }, { "capacity": 80, "box": "F" } ],
+  "box_constructions_per_replenishment": 10, "box_constructions": [1, 2, 3, 1], "operators": 2
 }

@@ -37,8 +37,8 @@ class RoutingRegistryTest {
     /** A route map with real, existing artefact files, so only the field under test can fail. */
     private static Map<String, Object> route(String id, String sourceTopic, String semanticTopic) {
         return Map.of("id", id, "sourceTopic", sourceTopic,
-                "mapping", "mappings/msws/schedule.rml.ttl",
-                "shapes", "shapes/msws/schedule.shapes.ttl",
+                "mapping", "mappings/msws/fbk-solution.rml.ttl",
+                "shapes", "shapes/msws/fbk-solution.shapes.ttl",
                 "context", "context/ai4work.context.jsonld",
                 "semanticTopic", semanticTopic,
                 "deadLetterTopic", "dlq");
@@ -110,7 +110,7 @@ class RoutingRegistryTest {
                 "version", 1,
                 "routes", List.of(
                         Map.of("id", "a", "sourceTopic", "t1", "mapping", "mappings/does-not-exist.rml.ttl",
-                                "shapes", "shapes/msws/schedule.shapes.ttl", "semanticTopic", "t1.semantic",
+                                "shapes", "shapes/msws/fbk-solution.shapes.ttl", "semanticTopic", "t1.semantic",
                                 "deadLetterTopic", "dlq"))),
                 TestArtefacts.root(), file))
                 .isInstanceOf(IllegalStateException.class)
@@ -124,12 +124,12 @@ class RoutingRegistryTest {
                 "version", 1,
                 "routes", List.of(
                         Map.of("id", "a", "sourceTopic", "t1",
-                                "mapping", "mappings/msws/schedule.yarrrml.yml",
-                                "shapes", "shapes/msws/schedule.shapes.ttl",
+                                "mapping", "mappings/msws/fbk-solution.yarrrml.yml",
+                                "shapes", "shapes/msws/fbk-solution.shapes.ttl",
                                 "context", "context/ai4work.context.jsonld",
                                 "semanticTopic", "t1.semantic", "deadLetterTopic", "dlq"))),
                 TestArtefacts.root(), file);
 
-        assertThat(registry.routes().get(0).mappingFile().toString()).endsWith("schedule.rml.ttl");
+        assertThat(registry.routes().get(0).mappingFile().toString()).endsWith("fbk-solution.rml.ttl");
     }
 }

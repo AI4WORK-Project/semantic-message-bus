@@ -70,6 +70,25 @@ actual credentials, e.g. via `kubectl create secret generic ... --from-file`
 or your cluster's secrets manager (External Secrets Operator, Vault, etc.),
 never by committing `stringData` to the repo.
 
+**Tested against a secured broker.** The E2E suite's secured phase runs the
+image against a SASL_PLAINTEXT / SCRAM-SHA-512 listener with the ACL set
+proposed for Q8. The principal may only:
+
+- read and describe the source topic;
+- write and describe the semantic and dead-letter topics;
+- read its own consumer group.
+
+The phase checks three things:
+
+- enrichment works through `SEMBUS_KAFKA_PROPERTIES_FILE` (E2E-S1);
+- a wrong password stops startup with `Authentication failed` (E2E-S2);
+- a missing dead-letter ACL stops startup with `TopicAuthorizationException`
+  (E2E-S3), not a running process that fails on its first bad record.
+
+Those ACLs are the minimum; no cluster-level permission is needed. The
+setup is in `e2e/docker-compose.e2e.yml` and `e2e/secure/`. TLS itself (`SASL_SSL`)
+only adds the truststore properties.
+
 For **mTLS** instead of SASL, the same mechanism applies — a properties file
 with `security.protocol=SSL`, `ssl.keystore.location`/`ssl.keystore.password`,
 `ssl.truststore.location`/`ssl.truststore.password` — but you'll need to
@@ -100,6 +119,16 @@ by hand) and with the semantic topic's partition count equal to the
 source's if per-key ordering matters end to end. `e2e/docker-compose.e2e.yml`
 (`topics` service) is a working example. `SEMBUS_VERIFY_TOPICS=false`
 disables the check; `SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS` bounds it.
+
+**Record size.** Real scheduler output is large: FBK's 500-order example
+becomes 156 KB of compact JSON-LD (328 KB pretty-printed; findings F11).
+`output.maxRecordBytes` (`SEMBUS_MAX_RECORD_BYTES`, default 1,000,000) caps
+what the pipeline produces: a larger semantic document is dead-lettered with
+the size in its reason, and dead-letter envelopes degrade rather than grow
+past it. The pipeline raises its producer's `max.request.size` to match.
+To raise the limit, also raise `max.message.bytes` on the semantic and
+dead-letter topics (and the brokers' `message.max.bytes` if needed), and
+consumers' `max.partition.fetch.bytes`. Keep `output.jsonldPretty: false`.
 
 ## 3. Size and spread replicas
 
@@ -191,6 +220,29 @@ for the full list and confirmed names):
 | `sembus_serialization_duration_seconds` p99 | The dominant per-record cost (findings F5) — watch it first when latency moves |
 | `sembus_validation_duration_seconds` p99 | Spec §8.1 flags SHACL throughput as uncharacterised; a creeping p99 is the early signal that benchmarking (P2) needs to happen sooner |
 | `sembus_build_info` label changes | Confirms a rollout actually picked up the new artefact versions — cross-check against the `/artefacts` endpoint after any deploy |
+
+**Shipped alerts and dashboard** (both on in `values-production.yaml`, both
+need the Prometheus Operator / Grafana sidecar):
+
+- `prometheusRule.enabled` renders a `PrometheusRule` with
+  `SemanticBusDown` (critical), `SemanticBusDeadLetterRatioHigh` (per route
+  and stage, `prometheusRule.deadLetterRatioWarning`, default 5 %),
+  `SemanticBusConsumerLagHigh` (`kafka_consumer_fetch_manager_records_lag_max`,
+  `prometheusRule.consumerLagWarning`), `SemanticBusSlowProcessing` (p99
+  map + validate) and `SemanticBusMixedArtefactVersions` (S10: two artefact
+  versions for over 30 minutes means a stuck rollout). The thresholds are
+  starting points until Q6 sets targets. CI checks the rendered rules with
+  `promtool`.
+- `grafanaDashboard.enabled` renders a ConfigMap labelled
+  `grafana_dashboard: "1"` with a dashboard (records per stage, dead-letter
+  ratio, p99 per stage, consumer lag, heap, artefact versions in use).
+- Pods carry the Kubernetes recommended `app.kubernetes.io/*` labels and,
+  unless `metrics.scrapeAnnotations: false`, `prometheus.io/*` annotations
+  for annotation-based discovery (the D4.8 inspection environment).
+
+The pipeline exports JVM (`jvm_*`, `process_*`) and Kafka client metrics
+(`kafka_consumer_*`, `kafka_producer_*`, `kafka_stream_*`) next to its own
+`sembus_*` ones.
 
 `/healthz` and `/readyz` back the liveness/readiness probes already in the
 chart; hook them into your existing uptime checks too if you have any that

@@ -54,6 +54,7 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
     private final ArtefactManifest manifest;
     private final PipelineMetrics metrics;
     private final String pipelineVersion;
+    private final int maxRecordBytes;
 
     private RouteArtefacts artefacts;
     private ProcessorContext<byte[], ProcessedRecord> context;
@@ -65,8 +66,10 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
                       Supplier<RouteArtefacts> artefactsSupplier,
                       ArtefactManifest manifest,
                       PipelineMetrics metrics,
-                      String pipelineVersion) {
+                      String pipelineVersion,
+                      int maxRecordBytes) {
         this.route = route;
+        this.maxRecordBytes = maxRecordBytes;
         this.artefactsSupplier = artefactsSupplier;
         this.manifest = manifest;
         this.metrics = metrics;
@@ -112,6 +115,17 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
                     FailureStage.MAPPING, reasonOf(e), null, null);
             return;
         }
+        if (jsonLd.length > maxRecordBytes) {
+            // Publishing it would make the producer reject the record and fail
+            // the stream task on this same input indefinitely; quarantine it.
+            forwardDeadLetter(record, sourceTopic, partition, offset, FailureStage.MAPPING,
+                    "The JSON-LD document is " + jsonLd.length + " bytes, above the maximum record size of "
+                            + maxRecordBytes + " (SEMBUS_MAX_RECORD_BYTES). Use compact JSON-LD "
+                            + "(SEMBUS_JSONLD_PRETTY=false) or raise the limit together with the topic's "
+                            + "max.message.bytes and the producer's max.request.size.",
+                    null, null);
+            return;
+        }
         metrics.mapped(route.id());
 
         // Stage 3 — Validate: shapes + output contract.
@@ -147,7 +161,7 @@ final class SemanticProcessor implements Processor<byte[], byte[], byte[], Proce
                 route.id(), sourceTopic, partition, offset, stage, reason,
                 record.value(), mappedJsonLd, reportTurtle,
                 manifest.ontologyVersion(), manifest.mappingsVersion(),
-                manifest.shapesVersion(), pipelineVersion);
+                manifest.shapesVersion(), pipelineVersion, maxRecordBytes);
 
         Headers headers = baseHeaders(record.headers(), sourceTopic, partition, offset);
         headers.add(SemanticHeaders.FAILURE_STAGE, bytes(stage.wireName()));

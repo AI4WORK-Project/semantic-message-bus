@@ -1,0 +1,154 @@
+# =====================================================================
+# SHACL shapes — FBK manufacturing-scheduler solution mapped to MSWS.
+# Spec: SEM-01 §4.1 stage 3, S9, Q4 (v1 scope: cardinality, datatype,
+# value ranges, class membership), Q17 (constraints over drawers).
+#
+# SHACL Core only — no SPARQL-based constraints on the hot path. The two
+# cross-node rules (replenished drawer, disabled drawer) use sh:equals on
+# a sequence path and sh:or, both part of SHACL Core.
+#
+# Invariants checked against FBK's published example solution before
+# being encoded here (docs/testing/fbk-contract.md). Deliberately NOT
+# encoded: "drawer size = box size" — the real solution places M boxes in
+# L drawers and S boxes in M drawers; a box fits in an equal or larger drawer,
+# an ordering SHACL Core cannot express on string size classes.
+# =====================================================================
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix msws:  <https://ontology.ai4work.eu/msws#> .
+@prefix sws:   <https://ontology.ai4work.eu/sws#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix shp:   <https://ontology.ai4work.eu/shapes/msws#> .
+
+shp:FillOperatorShape a sh:NodeShape ;
+    sh:targetClass msws:FillOperator ;
+    sh:nodeKind sh:IRI .
+
+shp:PackagingOrderShape a sh:NodeShape ;
+    sh:targetClass msws:PackagingOrder ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path msws:hasOrderID ;
+        sh:datatype xsd:integer ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A packaging order must carry exactly one xsd:integer order id." ;
+    ] ;
+    sh:property [
+        sh:path msws:hasPackagingBox ;
+        sh:class msws:PackagingBoxType ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A packaging order must use exactly one box type listed in the same schedule (boxes)." ;
+    ] .
+
+shp:PackagingBoxTypeShape a sh:NodeShape ;
+    sh:targetClass msws:PackagingBoxType ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path msws:hasBoxSize ;
+        sh:in ( "S" "M" "L" ) ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A box type must have exactly one size, one of S, M or L." ;
+    ] .
+
+shp:FillingTaskShape a sh:NodeShape ;
+    sh:targetClass msws:FillingTask ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path msws:fillsOrder ;
+        sh:class msws:PackagingOrder ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A filling task must fill exactly one packaging order of the same schedule." ;
+    ] ;
+    sh:property [
+        sh:path sws:assignedTo ;
+        sh:class msws:FillOperator ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "Every order must be assigned to exactly one operator (it must appear in exactly one operator_order_lists entry)." ;
+    ] ;
+    sh:property [
+        sh:path msws:waitsForTask ;
+        sh:class msws:ReplenishTask ;
+        sh:nodeKind sh:IRI ;
+        sh:message "Anything a filling task waits for must be a replenish task of the same schedule." ;
+    ] .
+
+shp:ReplenishTaskShape a sh:NodeShape ;
+    sh:targetClass msws:ReplenishTask ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path msws:hasDrawerID ;
+        sh:datatype xsd:integer ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A replenish task must carry exactly one xsd:integer drawer id." ;
+    ] ;
+    sh:property [
+        sh:path msws:replenishWith ;
+        sh:class msws:PackagingBoxType ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A replenish task must replenish exactly one box type listed in the same schedule." ;
+    ] ;
+    sh:property [
+        sh:path msws:replenishesDrawer ;
+        sh:class msws:Drawer ;
+        sh:nodeKind sh:IRI ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A replenish task must target exactly one drawer described in the same schedule." ;
+    ] ;
+    # Q17: the drawer being replenished must hold the box type it is replenished with.
+    sh:property [
+        sh:path ( msws:replenishesDrawer msws:holdsBoxType ) ;
+        sh:equals msws:replenishWith ;
+        sh:message "A drawer can only be replenished with the box type the schedule assigns to it (drawer_box_mapping)." ;
+    ] .
+
+shp:DrawerShape a sh:NodeShape ;
+    sh:targetClass msws:Drawer ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path msws:hasDrawerID ;
+        sh:datatype xsd:integer ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A drawer must carry exactly one xsd:integer drawer id." ;
+    ] ;
+    sh:property [
+        sh:path msws:hasDrawerSize ;
+        sh:in ( "S" "M" "L" ) ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A drawer must have exactly one size, one of S, M or L." ;
+    ] ;
+    sh:property [
+        sh:path msws:hasDrawerLevel ;
+        sh:in ( "lower" "upper" ) ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A drawer must be on exactly one level (lower or upper) — a drawer id listed on both levels violates this." ;
+    ] ;
+    sh:property [
+        sh:path msws:isEnabled ;
+        sh:datatype xsd:boolean ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A drawer must state exactly once whether it is enabled." ;
+    ] ;
+    sh:property [
+        sh:path msws:holdsBoxType ;
+        sh:class msws:PackagingBoxType ;
+        sh:nodeKind sh:IRI ;
+        sh:maxCount 1 ;
+        sh:message "A drawer holds at most one box type, and it must be listed in the same schedule." ;
+    ] ;
+    # Q17: a disabled drawer must not be assigned a box type.
+    sh:or (
+        [ sh:path msws:isEnabled ; sh:hasValue true ]
+        [ sh:path msws:holdsBoxType ; sh:maxCount 0 ]
+    ) ;
+    sh:message "A disabled drawer must not be assigned a box type (drawer_box_mapping)." .
+
+# Whatever waits for a replenish task must be a filling task of this
+# schedule: catches a replenishment whose order_id is in no operator's list.
+shp:WaitingTaskShape a sh:NodeShape ;
+    sh:targetSubjectsOf msws:waitsForTask ;
+    sh:nodeKind sh:IRI ;
+    sh:class msws:FillingTask ;
+    sh:message "A replenishment's order_id must name an order assigned to an operator in the same schedule: whatever waits for a replenish task must be a filling task of this schedule." .

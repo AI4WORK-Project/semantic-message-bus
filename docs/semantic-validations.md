@@ -45,17 +45,23 @@ the manifest. A shape targeting `msws:PackingOrder` when the ontology says
 `msws:PackagingOrder` stops the pipeline from starting, instead of silently
 validating nothing.
 
-## v1 scope: three constraint kinds, deliberately
+## v1 scope: SHACL Core, deliberately
 
-Spec §8.1 restricts v1 to **cardinality, datatype, and class membership**
-— no `sh:sparql` constraints. This isn't a permanent ban, but it is a
-default you should not casually cross:
+Spec §8.1 restricts v1 to **cardinality, datatype, and class membership**,
+and D4.8 (Q4) adds **value ranges** — all SHACL Core, no `sh:sparql`
+constraints. This isn't a permanent ban, but it is a default you should not
+casually cross:
 
 | Constraint kind | SHACL vocabulary | Example |
 |---|---|---|
-| Cardinality | `sh:minCount`, `sh:maxCount` | "exactly one due date" |
-| Datatype | `sh:datatype` | "must be `xsd:dateTime`" |
+| Cardinality | `sh:minCount`, `sh:maxCount` | "exactly one order id" |
+| Datatype | `sh:datatype` | "must be `xsd:integer`" |
 | Class membership | `sh:class` + `sh:nodeKind sh:IRI` | "must reference a `msws:PackagingBoxType` individual, by IRI" |
+| Value range | `sh:in`, `sh:minInclusive`, … | "box size is one of S, M, L" |
+| Cross-node rule | `sh:equals` on a sequence path, `sh:or` | "a replenished drawer holds the box type it is replenished with" |
+
+The last row is still SHACL Core: property paths and logical constraints
+are evaluated by the same engine as a `sh:minCount`, without a SPARQL query.
 
 The [P2 benchmark](benchmarks/) confirms this scope is cheap on real
 shapes: Jena's SHACL validation was the **fastest** of the three pipeline
@@ -66,15 +72,70 @@ license to add arbitrary SPARQL-based constraints without re-measuring.
 before merging** and note the before/after in a new report under
 `docs/benchmarks/`.
 
+## The shipped manufacturing shapes
+
+[`artefacts/shapes/msws/fbk-solution.shapes.ttl`](../artefacts/shapes/msws/fbk-solution.shapes.ttl)
+validates the graph that
+[`fbk-solution.yarrrml.yml`](../artefacts/mappings/msws/fbk-solution.yarrrml.yml)
+produces from FBK's scheduler solution
+([findings.md](findings.md) F8). Every rule below was checked against FBK's
+own 500-order example before it was encoded
+([testing/fbk-contract.md](testing/fbk-contract.md)).
+
+| Shape | Target | Checks |
+|---|---|---|
+| `FillOperatorShape` | `msws:FillOperator` | IRI node |
+| `PackagingOrderShape` | `msws:PackagingOrder` | exactly one `xsd:integer` `hasOrderID`; exactly one `hasPackagingBox`, a `msws:PackagingBoxType` of the same schedule (listed in `boxes`) |
+| `PackagingBoxTypeShape` | `msws:PackagingBoxType` | exactly one `hasBoxSize`, in `("S" "M" "L")` |
+| `FillingTaskShape` | `msws:FillingTask` | exactly one `fillsOrder` (a `msws:PackagingOrder`); **exactly one `sws:assignedTo`** (a `msws:FillOperator`) — an order that appears in two operators' lists gets two and fails; every `waitsForTask` is a `msws:ReplenishTask` |
+| `ReplenishTaskShape` | `msws:ReplenishTask` | exactly one `xsd:integer` `hasDrawerID`, one `replenishWith` (box type), one `replenishesDrawer` (a `msws:Drawer`); **the replenished drawer holds the replenishment box**: `sh:path ( msws:replenishesDrawer msws:holdsBoxType ) ; sh:equals msws:replenishWith` (Q17) |
+| `DrawerShape` | `msws:Drawer` | exactly one `xsd:integer` `hasDrawerID`; one `hasDrawerSize` in S/M/L; one `hasDrawerLevel` in `("lower" "upper")` — a drawer id listed on both levels gets two and fails; one `xsd:boolean` `isEnabled`; at most one `holdsBoxType` (a box type of the schedule); **a disabled drawer holds nothing**: `sh:or ( [ isEnabled hasValue true ] [ holdsBoxType maxCount 0 ] )` (Q17) |
+| `WaitingTaskShape` | `sh:targetSubjectsOf msws:waitsForTask` | whatever waits for a replenish task is a `msws:FillingTask` — catches a replenishment whose `order_id` is in no operator's list |
+
+Deliberately **not** encoded: "drawer size = box size". The real solution
+places M boxes in L drawers and S boxes in M drawers; "fits in an equal or
+larger drawer" is an ordering over string size classes that SHACL Core
+cannot express. Nor can the shapes check anything the mapping does not carry
+(per-order dates and dimensions, execution order, solver metadata —
+findings F9, Q16).
+
+### What the non-conformant fixtures produce
+
+[`invalid-schedule.json`](../artefacts/tests/manufacturing/invalid-schedule.json)
+is valid against FBK's JSON Schema; each of its three defects is only visible
+in the graph, across records:
+
+| Defect in the payload | Focus node | `sh:message` |
+|---|---|---|
+| `replenishments: [{"drawer": 1, "box": "F", "order_id": 17}]`, but `drawer_box_mapping` gives drawer 1 box A | `d:replenishtask/17/drawer-1` | "A drawer can only be replenished with the box type the schedule assigns to it (drawer_box_mapping)." |
+| `drawer_box_mapping` assigns box F to drawer 4, which is `"enabled": false` | `d:drawer/4` | "A disabled drawer must not be assigned a box type (drawer_box_mapping)." |
+| order 16 is in both operator 0's and operator 1's `orders` | `d:fillingtask/16` | "Every order must be assigned to exactly one operator (it must appear in exactly one operator_order_lists entry)." |
+
+`sh:equals` reports one result per differing value, so the first defect
+appears twice in the report (value `d:boxtype/A` and value `d:boxtype/F`).
+`ManufacturingCaseTest.semanticViolationsBeyondAJsonSchemaAreEachNamed` and
+E2E-02 assert all three messages.
+
+[`dangling-replenishment.json`](../artefacts/tests/manufacturing/dangling-replenishment.json)
+has a replenishment for `order_id` 99, which no operator's list contains:
+`d:fillingtask/99` is untyped, so the output contract reports
+`contract:TypedNodeConstraintComponent` and `WaitingTaskShape` adds "A
+replenishment's order_id must name an order assigned to an operator in the
+same schedule: …"
+(`ManufacturingCaseTest.aReplenishmentForAnOrderNotInTheScheduleIsNonConformant`, E2E-04).
+
 ## Constraint cookbook
 
 All examples below are excerpted from or modeled on
-[`artefacts/shapes/msws/schedule.shapes.ttl`](../artefacts/shapes/msws/schedule.shapes.ttl)
+[`artefacts/shapes/msws/fbk-solution.shapes.ttl`](../artefacts/shapes/msws/fbk-solution.shapes.ttl)
 — copy the real file's prefixes, not these snippets in isolation.
 Some examples use **illustrative properties** (`msws:hasPriority`,
-`msws:hasStatus`, `msws:hasBatchCode`) that the ontology does not declare:
-declare a property in `artefacts/ontologies/` (and populate it in the
-mapping) before a shape uses it, or the pipeline refuses to start.
+`msws:hasBatchCode`) that the ontology does not declare: declare a property
+in `artefacts/ontologies/` (and populate it in the mapping) before a shape
+uses it, or the pipeline refuses to start. `msws:hasWidth` is declared but
+not populated by the current mapping — FBK's per-order dimensions are
+columnar and not mappable ([findings.md](findings.md) F9) — so a shape
+requiring it would dead-letter every message.
 
 **Required, single-valued property:**
 ```turtle
@@ -97,7 +158,7 @@ sh:property [
     sh:class msws:PackagingBoxType ;
     sh:nodeKind sh:IRI ;
     sh:minCount 1 ; sh:maxCount 1 ;
-    sh:message "A packaging order must reference exactly one packaging box type typed in the same event." ;
+    sh:message "A packaging order must use exactly one box type listed in the same schedule (boxes)." ;
 ] .
 ```
 
@@ -128,10 +189,45 @@ sh:property [
 SPARQL:
 ```turtle
 sh:property [
-    sh:path msws:hasStatus ;
-    sh:in ("scheduled" "in-progress" "completed" "cancelled") ;
+    sh:path msws:hasBoxSize ;
+    sh:in ( "S" "M" "L" ) ;
     sh:minCount 1 ; sh:maxCount 1 ;
-    sh:message "Status must be one of the four known values." ;
+    sh:message "A box type must have exactly one size, one of S, M or L." ;
+] .
+```
+
+**Two nodes must agree** — `sh:equals` with a sequence path compares a value
+reached through another node with a value on the focus node. The replenished
+drawer's box type must be the replenishment's box type:
+```turtle
+sh:property [
+    sh:path ( msws:replenishesDrawer msws:holdsBoxType ) ;
+    sh:equals msws:replenishWith ;
+    sh:message "A drawer can only be replenished with the box type the schedule assigns to it (drawer_box_mapping)." ;
+] .
+```
+
+**Conditional rule** — "if disabled, then no box type" written as
+"enabled, or no box type" with `sh:or` at the node level:
+```turtle
+shp:DrawerShape
+    sh:or (
+        [ sh:path msws:isEnabled ; sh:hasValue true ]
+        [ sh:path msws:holdsBoxType ; sh:maxCount 0 ]
+    ) ;
+    sh:message "A disabled drawer must not be assigned a box type (drawer_box_mapping)." .
+```
+
+**Uniqueness through cardinality** — a duplicate in the source often shows up
+as a second value in the graph. An order listed under two operators yields two
+`sws:assignedTo` values on one filling task, so `sh:maxCount 1` catches it:
+```turtle
+sh:property [
+    sh:path sws:assignedTo ;
+    sh:class msws:FillOperator ;
+    sh:nodeKind sh:IRI ;
+    sh:minCount 1 ; sh:maxCount 1 ;
+    sh:message "Every order must be assigned to exactly one operator (it must appear in exactly one operator_order_lists entry)." ;
 ] .
 ```
 
@@ -151,14 +247,14 @@ sh:property [
 **Whatever points at X must itself be well-formed** — `sh:targetSubjectsOf`
 targets every subject of a property, typed or not, which makes it the tool
 for references whose *source* may be missing from the event. This is the
-shipped fix for replenishments whose `trigger_order_id` names an order the
-schedule does not contain (spec-conformance R4):
+shipped fix for replenishments whose `order_id` names an order that no
+operator's list contains (spec-conformance R4):
 ```turtle
 shp:WaitingTaskShape a sh:NodeShape ;
     sh:targetSubjectsOf msws:waitsForTask ;
     sh:nodeKind sh:IRI ;
     sh:class msws:FillingTask ;
-    sh:message "A replenishment's trigger_order_id must name an order in the same schedule: whatever waits for a replenish task must be a filling task typed in this event." .
+    sh:message "A replenishment's order_id must name an order assigned to an operator in the same schedule: whatever waits for a replenish task must be a filling task of this schedule." .
 ```
 (The output contract would also reject the untyped node; the shape adds the
 domain-specific explanation an operator actually needs.)
@@ -190,7 +286,8 @@ The message you write here is what ends up in the dead-letter envelope's
 is read by a human trying to decide whether to fix the producer or fix the
 shape. Write it as an instruction, not a restatement of the constraint:
 
-- Good: `"A packaging order must reference exactly one packaging box type typed in the same event."`
+- Good: `"A drawer can only be replenished with the box type the schedule assigns to it (drawer_box_mapping)."`
+  — names the source field to look at.
 - Not useful: `"hasPackagingBox violates minCount"`
 
 ## Testing a new or changed shape
@@ -200,7 +297,7 @@ shape. Write it as an instruction, not a restatement of the constraint:
    `valid-schedule.json` / `invalid-schedule.json`.
 2. Extend or add a test following `ManufacturingCaseTest`'s pattern:
    ```java
-   ValidationOutcome outcome = ShapeValidator.load(shapesPath).validate(mapped);
+   ValidationOutcome outcome = ShapeValidator.load(shapesPath, TestArtefacts.namespaces()).validate(mapped);
    assertThat(outcome.conforms()).isFalse();
    assertThat(outcome.summary()).contains("<the specific thing that should fail>");
    ```
@@ -235,7 +332,7 @@ shape. Write it as an instruction, not a restatement of the constraint:
   *referenced*, never typed, is invisible to class-targeted shapes; use
   `sh:targetSubjectsOf` / `sh:targetObjectsOf` (see the cookbook).
 - **One shape file per domain growing unreadable.** Split by sub-domain
-  (`shapes/msws/schedule.shapes.ttl`, `shapes/msws/inventory.shapes.ttl`, …)
+  (`shapes/msws/fbk-solution.shapes.ttl`, `shapes/msws/inventory.shapes.ttl`, …)
   the same way mappings are split, rather than one file for an entire
   ontology's worth of shapes.
 

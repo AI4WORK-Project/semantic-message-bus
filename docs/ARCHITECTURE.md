@@ -34,7 +34,11 @@ full explanation.
 ```
 
 One instance of this flow exists per **route** — `manufacturing-schedule` is
-the only one registered today (`artefacts/routing.yaml`). Adding a route
+the only one registered today (`artefacts/routing.yaml`). It maps FBK's
+manufacturing-scheduler solution output (`mappings/msws/fbk-solution.yarrrml.yml`,
+`shapes/msws/fbk-solution.shapes.ttl`), not the SEM-01 Annex A example, which
+the scheduler does not emit ([findings.md](findings.md) F8;
+[testing/fbk-contract.md](testing/fbk-contract.md)). Adding a route
 never changes this diagram; it adds another instance of it, reading a
 different source topic and writing to its own semantic/dead-letter topics.
 See [GUIDE.md §3.3](GUIDE.md#33-adding-a-whole-new-source-topic--domain).
@@ -101,7 +105,8 @@ Full detail, with real examples: [GUIDE.md §2](GUIDE.md#2-using-it).
   chart; `values-production.yaml` layers on hardening (security context,
   PDB, NetworkPolicy, ServiceMonitor).
 - [`.github/workflows/`](../.github/workflows) — CI (test/build/lint on
-  every push) and release (image publish on version tags).
+  every push, plus the pinned FBK contract check, job `fbk-contract`) and
+  release (image publish on version tags).
 
 ## What's implemented vs. the spec's phases
 
@@ -122,7 +127,10 @@ The requirement-by-requirement status, with the test behind each claim, is
 [testing/E2E-TEST-PLAN.md](testing/E2E-TEST-PLAN.md).
 
 See [findings.md](findings.md) for known gaps within what *is* built
-(the unmapped `sws:assignedTo` field, the placeholder ontology, etc.).
+(scheduler fields RML cannot map because they are positional, schedule-local
+operator IRIs, task IRIs without a schedule identifier, the placeholder
+ontology, etc.), and [open-questions-plan.md](open-questions-plan.md) for
+who has to decide each open question.
 
 ## Design decisions worth knowing before you change anything
 

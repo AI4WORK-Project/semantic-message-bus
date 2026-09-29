@@ -21,13 +21,17 @@ topic. Original topics and their consumers are never touched.
 | See measured throughput/latency | [docs/benchmarks/](docs/benchmarks/) |
 | Check what the spec requires vs. what's built and tested | [docs/spec-conformance.md](docs/spec-conformance.md) |
 | Run the end-to-end test against a real Kafka broker | [docs/testing/E2E-TEST-PLAN.md](docs/testing/E2E-TEST-PLAN.md) — `./e2e/run-e2e.sh` |
+| Check the manufacturing route against the scheduler's real contract | [docs/testing/fbk-contract.md](docs/testing/fbk-contract.md) — `tools/check-fbk-contract.sh` |
+| See which decisions are still open, and who owns them | [docs/open-questions-plan.md](docs/open-questions-plan.md) |
 
 See [SEM-01_Kafka_Semantic_Enhancement_spec.md](docs/SEM-01_Kafka_Semantic_Enhancement_spec.md)
 for the full specification this repository implements, and
 [docs/findings.md](docs/findings.md) for gaps discovered during
-implementation (unmapped fields, placeholder ontology terms, a
-serialization performance finding from the P2 benchmark) that need an
-owner decision before pilot use.
+implementation (SEM-01 Annex A not matching the scheduler's real output,
+fields RML cannot map, placeholder ontology terms, a serialization
+performance finding from the P2 benchmark) that need an owner decision
+before pilot use. The manufacturing route maps FBK's real scheduler
+contract, checked in CI ([docs/testing/fbk-contract.md](docs/testing/fbk-contract.md)).
 
 ## Status
 
@@ -35,8 +39,9 @@ P0 and P1 are complete; the P2 rolling-upgrade criterion and the P3
 consumer criterion are demonstrated end to end (see
 [docs/spec-conformance.md](docs/spec-conformance.md) for every requirement
 and the test behind it). The automated end-to-end suite
-(`./e2e/run-e2e.sh`, 21 checks against a real Kafka broker) last passed in
-full on 2026-09-23 — [docs/testing/results/](docs/testing/results/).
+(`./e2e/run-e2e.sh`, 25 checks against a real Kafka broker, including a
+SASL/SCRAM + ACL phase) last passed in full on 2026-09-29, on FBK's real
+contract — [docs/testing/results/](docs/testing/results/).
 
 The ontologies in [artefacts/ontologies/](artefacts/ontologies/) are a
 **minimal placeholder subset** (TTS's D4.1 deliverable is out of scope for
@@ -70,12 +75,14 @@ docs/
   adr/                Architecture decision records
   runbooks/           Operational runbooks (replay, rolling upgrade)
   findings.md         Gaps and decisions discovered during implementation
+  open-questions-plan.md  Open questions (Q1–Q17, Q-N*): defaults, proposals, owners
   spec-conformance.md Requirement-by-requirement status and evidence
-  testing/            E2E test plan and recorded results
+  testing/            E2E test plan, FBK contract check, recorded results
 e2e/                  End-to-end stack, orchestration script, result parser
 tools/
   compile-mappings.sh  YARRRML -> RML compiler (and CI staleness check)
   run-benchmark.sh     P2 mapping/validation/serialization benchmark runner
+  check-fbk-contract.sh  Fixtures and mapping vs FBK's real scheduler contract (pinned)
 docker-compose.yml    Local single-broker dev/demo stack
 Dockerfile            Multi-stage build: Maven -> minimal JRE runtime image
 ```

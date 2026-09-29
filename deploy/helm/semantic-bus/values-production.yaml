@@ -41,6 +41,19 @@ serviceMonitor:
   enabled: true
   interval: 30s
 
+metrics:
+  scrapeAnnotations: false   # the ServiceMonitor covers discovery
+
+prometheusRule:
+  enabled: true
+
+grafanaDashboard:
+  enabled: true
+
+output:
+  jsonldPretty: false
+  maxRecordBytes: 1000000
+
 networkPolicy:
   enabled: true
 

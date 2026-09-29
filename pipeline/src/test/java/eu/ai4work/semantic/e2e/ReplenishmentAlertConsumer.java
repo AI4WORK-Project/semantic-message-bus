@@ -36,10 +36,12 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
  * case of D4.2.
  *
  * <p>It knows nothing about the FBK scheduler's JSON — no {@code drawer},
- * {@code trigger_order_id} or {@code start_time} field names appear here. It
- * reads JSON-LD from the semantic topic, selects nodes <em>by class</em>
- * ({@code msws:ReplenishTask}), reads their properties by ontology IRI, and
- * publishes one alert per replenishment. A second producer mapped to the same
+ * {@code order_id} or {@code operator_order_lists} field names appear here.
+ * It reads JSON-LD from the semantic topic, selects nodes <em>by class</em>
+ * ({@code msws:ReplenishTask}), follows ontology properties to the filling
+ * task that waits for each replenishment and to the operator that task is
+ * assigned to, and publishes one alert per replenishment addressed to that
+ * operator — D4.8's "dispatch alerts to the corresponding operator role". A second producer mapped to the same
  * ontology would trigger alerts with no change to this class — which is the
  * point of the semantic layer.
  *
@@ -51,8 +53,8 @@ public final class ReplenishmentAlertConsumer implements Runnable {
     static final String MSWS = "https://ontology.ai4work.eu/msws#";
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** One alert: which task, where, when, with what. */
-    public record Alert(String task, int drawer, String startTime, String replenishWith) {
+    /** One alert: which task, which drawer, with what, what it blocks, and who to tell. */
+    public record Alert(String task, int drawer, String replenishWith, String blockedTask, String operator) {
     }
 
     private final String bootstrap;
@@ -76,18 +78,21 @@ public final class ReplenishmentAlertConsumer implements Runnable {
 
         Resource replenishTask = model.createResource(MSWS + "ReplenishTask");
         Property drawer = model.createProperty(MSWS + "hasDrawerID");
-        Property start = model.createProperty(MSWS + "hasStartTime");
         Property with = model.createProperty(MSWS + "replenishWith");
+        Property waitsFor = model.createProperty(MSWS + "waitsForTask");
+        Property assignedTo = model.createProperty("https://ontology.ai4work.eu/sws#assignedTo");
 
         List<Alert> alerts = new ArrayList<>();
         for (Resource task : model.listSubjectsWithProperty(RDF.type, replenishTask).toList()) {
             Statement d = task.getProperty(drawer);
-            Statement s = task.getProperty(start);
             Statement w = task.getProperty(with);
+            Resource blocked = model.listSubjectsWithProperty(waitsFor, task).nextOptional().orElse(null);
+            Statement op = blocked == null ? null : blocked.getProperty(assignedTo);
             alerts.add(new Alert(task.getURI(),
                     d == null ? -1 : d.getInt(),
-                    s == null ? null : s.getLiteral().getLexicalForm(),
-                    w == null ? null : w.getResource().getURI()));
+                    w == null ? null : w.getResource().getURI(),
+                    blocked == null ? null : blocked.getURI(),
+                    op == null ? null : op.getResource().getURI()));
         }
         return alerts;
     }

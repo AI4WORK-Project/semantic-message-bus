@@ -118,7 +118,7 @@ class SemanticTopologyBuilderTest {
         assertThat(envelope.get("mappedJsonLd").get("@graph").isArray()).isTrue();
         assertThat(envelope.get("validationReport").asText()).contains("sh:ValidationReport");
         assertThat(header(record.headers(), SemanticHeaders.FAILURE_STAGE)).isEqualTo("validation");
-        assertThat(header(record.headers(), SemanticHeaders.FAILURE_REASON)).contains("hasHeight");
+        assertThat(header(record.headers(), SemanticHeaders.FAILURE_REASON)).contains("drawer");
     }
 
     @Test
@@ -197,13 +197,42 @@ class SemanticTopologyBuilderTest {
         // Regression: artefacts used to load lazily at task init, so a broken
         // shapes file crashed each stream thread on assignment, forever.
         Path root = TestArtefacts.copyTo(tmp);
-        Files.writeString(root.resolve("shapes/msws/schedule.shapes.ttl"), "this is not turtle");
+        Files.writeString(root.resolve("shapes/msws/fbk-solution.shapes.ttl"), "this is not turtle");
         RoutingRegistry broken = RoutingRegistry.load(root);
 
         assertThatThrownBy(() -> new SemanticTopologyBuilder(manifest, metrics, "test", false).build(broken))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("manufacturing-schedule")
                 .hasMessageContaining("shapes");
+    }
+
+    @Test
+    void aDocumentAboveTheRecordSizeLimitIsQuarantinedInsteadOfFailingTheTask() throws IOException {
+        // Regression guard: the producer rejects a record above max.request.size
+        // and the stream task would retry the same input forever.
+        byte[] original = TestArtefacts.readTestPayload("valid-schedule.json");
+        input.pipeInput(original);
+        int limit = semanticOutput.readRecord().value().length - 1;   // one byte too small
+        driver.close();
+        Topology topology = new SemanticTopologyBuilder(manifest, metrics, "test", false, limit).build(registry);
+        Properties props = new Properties();
+        props.put(StreamsConfig.APPLICATION_ID_CONFIG, "test-app-small");
+        props.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "dummy:0");
+        driver = new TopologyTestDriver(topology, props);
+        var in = driver.createInputTopic(SOURCE_TOPIC, new ByteArraySerializer(), new ByteArraySerializer());
+        var semantic = driver.createOutputTopic(SEMANTIC_TOPIC, new ByteArrayDeserializer(), new ByteArrayDeserializer());
+        var dlq = driver.createOutputTopic(DEAD_LETTER_TOPIC, new ByteArrayDeserializer(), new ByteArrayDeserializer());
+
+        in.pipeInput(original);
+
+        assertThat(semantic.isEmpty()).isTrue();
+        TestRecord<byte[], byte[]> record = dlq.readRecord();
+        assertThat(record.value().length).isLessThanOrEqualTo(limit);
+        JsonNode envelope = JSON.readTree(record.value());
+        assertThat(envelope.get("failureStage").asText()).isEqualTo("mapping");
+        assertThat(envelope.get("failureReason").asText()).contains("SEMBUS_MAX_RECORD_BYTES");
+        assertThat(envelope.get("originalPayload").asText()).as("original kept for replay")
+                .isEqualTo(new String(original, StandardCharsets.UTF_8));
     }
 
     private double count(String name) {

@@ -20,7 +20,7 @@ class OutputContractTest {
 
     @Test
     void theRealManufacturingOutputSatisfiesTheContract() {
-        Model mapped = RmlMappingEngine.load(TestArtefacts.resolve("mappings/msws/schedule.rml.ttl"))
+        Model mapped = RmlMappingEngine.load(TestArtefacts.resolve("mappings/msws/fbk-solution.rml.ttl"))
                 .map(TestArtefacts.readTestPayload("valid-schedule.json"));
         assertThat(contract.check(mapped)).isEmpty();
     }

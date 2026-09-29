@@ -22,7 +22,8 @@ public record PipelineConfig(
         String stateDir,
         boolean prettyJsonLd,
         boolean verifyTopics,
-        int topicVerifyTimeoutSeconds) {
+        int topicVerifyTimeoutSeconds,
+        int maxRecordBytes) {
 
     public static final String ENV_PREFIX = "SEMBUS_";
 
@@ -44,7 +45,11 @@ public record PipelineConfig(
                 Boolean.parseBoolean(get(env, "JSONLD_PRETTY", "true")),
                 // The layer never creates topics (spec §7); see TopicVerifier.
                 Boolean.parseBoolean(get(env, "VERIFY_TOPICS", "true")),
-                Integer.parseInt(get(env, "TOPIC_VERIFY_TIMEOUT_SECONDS", "30")));
+                Integer.parseInt(get(env, "TOPIC_VERIFY_TIMEOUT_SECONDS", "30")),
+                // Just under Kafka's 1 MiB default (producer max.request.size,
+                // topic max.message.bytes), leaving room for headers. Raise it
+                // together with those Kafka settings, never alone.
+                Integer.parseInt(get(env, "MAX_RECORD_BYTES", "1000000")));
     }
 
     private static String get(Map<String, String> env, String key, String fallback) {

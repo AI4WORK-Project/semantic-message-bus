@@ -1,10 +1,179 @@
 {
-  "schedule_date": "2026-07-09",
-  "operators": ["op_1"],
-  "boxes": [ { "type": "box_A", "size": { "width": 300, "height": 200, "depth": 150 } } ],
-  "orders": [ { "order_id": 15, "box_type": "box_A", "due_date": "2026-07-09T14:00:00" } ],
-  "operator_order_lists": { "op_1": [15] },
+  "operators": 2,
+  "boxes": [
+    {
+      "box": "A",
+      "size": "L"
+    },
+    {
+      "box": "B",
+      "size": "M"
+    },
+    {
+      "box": "F",
+      "size": "S"
+    }
+  ],
+  "drawers": {
+    "lower_level": [
+      {
+        "drawer": 1,
+        "size": "L",
+        "enabled": true
+      },
+      {
+        "drawer": 2,
+        "size": "L",
+        "enabled": true
+      }
+    ],
+    "upper_level": [
+      {
+        "drawer": 3,
+        "size": "M",
+        "enabled": true
+      },
+      {
+        "drawer": 4,
+        "size": "S",
+        "enabled": false
+      }
+    ]
+  },
+  "drawer_capacities": [
+    {
+      "box": "A",
+      "capacity": 50
+    },
+    {
+      "box": "B",
+      "capacity": 60
+    },
+    {
+      "box": "F",
+      "capacity": 80
+    }
+  ],
+  "box_constructions_per_replenishment": 10,
+  "box_filling_durations": [
+    {
+      "box": "A",
+      "filling_duration": 15
+    },
+    {
+      "box": "B",
+      "filling_duration": 12
+    },
+    {
+      "box": "F",
+      "filling_duration": 8
+    }
+  ],
+  "minimum_remaining_boxes": 0,
+  "orders": {
+    "date": [
+      "2026-07-09",
+      "2026-07-09",
+      "2026-07-09",
+      "2026-07-09"
+    ],
+    "order": [
+      15,
+      16,
+      17,
+      18
+    ],
+    "item": [
+      3684,
+      3685,
+      3690,
+      3701
+    ],
+    "height": [
+      176,
+      120,
+      90,
+      60
+    ],
+    "width": [
+      150,
+      110,
+      80,
+      50
+    ],
+    "depth": [
+      250,
+      200,
+      120,
+      90
+    ],
+    "box": [
+      "A",
+      "B",
+      "F",
+      "A"
+    ]
+  },
+  "operator_order_lists": [
+    {
+      "operator": 0,
+      "orders": [
+        {
+          "id": 15,
+          "box": "A"
+        },
+        {
+          "id": 17,
+          "box": "F"
+        }
+      ]
+    },
+    {
+      "operator": 1,
+      "orders": [
+        {
+          "id": 16,
+          "box": "B"
+        },
+        {
+          "id": 18,
+          "box": "A"
+        }
+      ]
+    }
+  ],
+  "is_solution_optimal": true,
+  "index_of_fragmentation": 0.0,
+  "drawer_box_mapping": [
+    {
+      "drawer": 1,
+      "box": "A"
+    },
+    {
+      "drawer": 2,
+      "box": "B"
+    },
+    {
+      "drawer": 3,
+      "box": "F"
+    }
+  ],
   "replenishments": [
-    { "drawer": 3, "box": "box_A", "trigger_order_id": 99, "start_time": "2026-07-09T11:30:00" }
-  ]
+    {
+      "drawer": 3,
+      "box": "F",
+      "order_id": 99
+    }
+  ],
+  "box_constructions": [
+    1,
+    2,
+    3,
+    1
+  ],
+  "solver": {
+    "objective_value": 1.0,
+    "best_objective_bound": 1.0,
+    "user_time": 2.5
+  }
 }

@@ -6,10 +6,12 @@
 #   ./e2e/run-e2e.sh                 # everything, then tear down
 #   ./e2e/run-e2e.sh --keep          # leave the stack running afterwards
 #   ./e2e/run-e2e.sh --skip-upgrade  # functional suite only
+#   ./e2e/run-e2e.sh --skip-secure   # no secured-broker phase
 #   ./e2e/run-e2e.sh --load=6000 --rate=200
 #
 # Phases:  build -> fail-fast startup checks -> provision topics ->
-#          functional suite (JUnit, -Pe2e) -> multi-instance rolling upgrade
+#          functional suite (JUnit, -Pe2e) -> multi-instance rolling upgrade ->
+#          secured broker (SASL/SCRAM + ACLs)
 # Output:  e2e/reports/<UTC timestamp>/  (summary.md, results.tsv, logs,
 #          surefire XML, rolling-upgrade.json)
 #
@@ -24,11 +26,12 @@ REPORT="$E2E/reports/$TS"
 PROJECT="sembus-e2e"
 NETWORK="${PROJECT}_default"
 IMAGE="sembus-pipeline:e2e"
-V2_VERSION="0.1.1-e2e"
+V2_VERSION="9.0.0-e2e-upgrade"   # any version other than v1's; sorts above it
 
 KEEP=0
 SKIP_UPGRADE=0
 SKIP_FAILFAST=0
+SKIP_SECURE=0
 LOAD_COUNT=3000
 LOAD_RATE=100
 for arg in "$@"; do
@@ -36,9 +39,10 @@ for arg in "$@"; do
     --keep) KEEP=1 ;;
     --skip-upgrade) SKIP_UPGRADE=1 ;;
     --skip-failfast) SKIP_FAILFAST=1 ;;
+    --skip-secure) SKIP_SECURE=1 ;;
     --load=*) LOAD_COUNT="${arg#*=}" ;;
     --rate=*) LOAD_RATE="${arg#*=}" ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -57,14 +61,14 @@ record() {
 
 cleanup() {
   log "Collecting logs into $REPORT"
-  compose --profile upgrade --profile tools logs --no-color > "$REPORT/stack.log" 2>&1 || true
+  compose --profile upgrade --profile tools --profile secure logs --no-color > "$REPORT/stack.log" 2>&1 || true
   docker rm -f "${PROJECT}-load" >/dev/null 2>&1 || true
   if [ "$KEEP" -eq 0 ]; then
     log "Tearing down the stack"
-    compose --profile upgrade --profile tools down -v --remove-orphans >/dev/null 2>&1 || true
+    compose --profile upgrade --profile tools --profile secure down -v --remove-orphans >/dev/null 2>&1 || true
   else
     log "Stack left running (--keep). Tear down with:"
-    echo "   docker compose -f e2e/docker-compose.e2e.yml -p $PROJECT --profile upgrade --profile tools down -v"
+    echo "   docker compose -f e2e/docker-compose.e2e.yml -p $PROJECT --profile upgrade --profile tools --profile secure down -v"
   fi
 }
 trap cleanup EXIT
@@ -89,9 +93,12 @@ expect_startup_failure() {
   local id="$1" name="$2" pattern="$3"; shift 3
   local cname="${PROJECT}-failfast-${id}" i=0 running exit_code
   docker rm -f "$cname" >/dev/null 2>&1 || true
-  docker run -d --name "$cname" --network "$NETWORK" \
-    -e SEMBUS_BOOTSTRAP_SERVERS=kafka:9092 -e SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS=20 \
-    "$@" "$IMAGE" >/dev/null
+  if ! docker run -d --name "$cname" --network "$NETWORK" \
+      -e SEMBUS_BOOTSTRAP_SERVERS=kafka:9092 -e SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS=20 \
+      "$@" "$IMAGE" > "$REPORT/${id}.run.txt" 2>&1; then
+    record "$id" "$name" FAIL "the container could not be started: $(tail -1 "$REPORT/${id}.run.txt")"
+    return
+  fi
   while [ "$i" -lt 120 ]; do
     running="$(docker inspect -f '{{.State.Running}}' "$cname" 2>/dev/null || echo false)"
     [ "$running" = "false" ] && break
@@ -165,7 +172,7 @@ fi
 # ---------------------------------------------------------------- 3. topics
 log "Provisioning topics with explicit retention"
 if compose run --rm topics > "$REPORT/topics.txt" 2>&1; then
-  record E2E-T "topics provisioned (retention: semantic 7d, dead-letter 30d)" PASS "see topics.txt"
+  record E2E-T "topics provisioned (retention: semantic 7d, dead-letter 30d; SCRAM users + ACLs)" PASS "see topics.txt"
 else
   record E2E-T "topics provisioned" FAIL "see topics.txt"; exit 1
 fi
@@ -247,7 +254,60 @@ if [ "$SKIP_UPGRADE" -eq 0 ]; then
   fi
 fi
 
-# ---------------------------------------------------------------- 7. summary
+# ---------------------------------------------------------------- 7. secured broker
+if [ "$SKIP_SECURE" -eq 0 ]; then
+  log "Secured broker: SASL_PLAINTEXT / SCRAM-SHA-512, least-privilege ACLs (E2E-S1…S3)"
+  # The plaintext instances must not publish the probe record too.
+  compose --profile upgrade stop -t 60 pipeline pipeline-v2 >/dev/null 2>&1
+  # An array: the repository path may contain spaces. Later -e flags
+  # override the plaintext bootstrap set by expect_startup_failure.
+  SECURE_ARGS=(-e SEMBUS_BOOTSTRAP_SERVERS=kafka:9094 -v "$E2E/secure:/config/kafka:ro")
+
+  expect_startup_failure E2E-S2 "wrong SASL password refuses startup" "Authentication failed" \
+    "${SECURE_ARGS[@]}" -e SEMBUS_KAFKA_PROPERTIES_FILE=/config/kafka/sembus-wrong-password.properties
+  expect_startup_failure E2E-S3 "missing dead-letter ACL refuses startup (Q8)" "TopicAuthorizationException" \
+    "${SECURE_ARGS[@]}" -e SEMBUS_KAFKA_PROPERTIES_FILE=/config/kafka/sembus-no-dlq.properties \
+    -e SEMBUS_APPLICATION_ID=ai4work-semantic-bus-secure
+
+  compose --profile secure up -d pipeline-secure >/dev/null 2>&1
+  if wait_http "http://localhost:18082/readyz" 180; then
+    PROBE_KEY="secure-probe-$(date +%s)"
+    python3 -c 'import json,sys; print(sys.argv[2] + "|" + json.dumps(json.load(open(sys.argv[1]))))' \
+        "$ROOT/artefacts/tests/manufacturing/valid-schedule.json" "$PROBE_KEY" \
+      | compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
+          --topic mfg.schedule.output --property parse.key=true --property key.separator='|' >/dev/null 2>&1
+    found=""; i=0
+    while [ "$i" -lt 90 ] && [ -z "$found" ]; do
+      compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+        --topic mfg.schedule.output.semantic --from-beginning --timeout-ms 10000 \
+        --property print.key=true --property print.headers=true 2>/dev/null \
+        | grep "$PROBE_KEY" > "$REPORT/E2E-S1.record.txt"
+      grep -q "ai4work.pipeline.version:e2e-secure" "$REPORT/E2E-S1.record.txt" && found=1
+      i=$((i + 15))
+    done
+    if [ -n "$found" ]; then
+      record E2E-S1 "enrichment over SASL/SCRAM with least-privilege ACLs" PASS \
+        "probe $PROBE_KEY published to the semantic topic by the secured instance (E2E-S1.record.txt)"
+    else
+      record E2E-S1 "enrichment over SASL/SCRAM with least-privilege ACLs" FAIL "probe not on the semantic topic within 90s"
+    fi
+
+    curl -s http://localhost:18082/metrics > "$REPORT/metrics-secure.txt"
+    missing_metrics=""
+    for m in sembus_records_consumed_total kafka_consumer_fetch_manager_records_lag_max jvm_memory_used_bytes sembus_build_info; do
+      grep -q "^$m" "$REPORT/metrics-secure.txt" || missing_metrics="$missing_metrics $m"
+    done
+    if [ -z "$missing_metrics" ]; then
+      record E2E-M1 "metrics the PrometheusRule and dashboard query are exported" PASS "sembus_*, kafka_consumer_*, jvm_* (metrics-secure.txt)"
+    else
+      record E2E-M1 "metrics the PrometheusRule and dashboard query are exported" FAIL "missing:$missing_metrics"
+    fi
+  else
+    record E2E-S1 "enrichment over SASL/SCRAM with least-privilege ACLs" FAIL "/readyz not 200 after 180s"
+  fi
+fi
+
+# ---------------------------------------------------------------- 8. summary
 PASSED="$(awk -F'\t' '$3=="PASS"' "$REPORT/results.tsv" | wc -l | tr -d ' ')"
 FAILED="$(awk -F'\t' '$3=="FAIL"' "$REPORT/results.tsv" | wc -l | tr -d ' ')"
 OVERALL="PASS"; [ "$FAILED" -gt 0 ] && OVERALL="FAIL"

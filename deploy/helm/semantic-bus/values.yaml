@@ -36,6 +36,18 @@ kafka:
 
 streamThreads: 1
 
+output:
+  # Pretty JSON-LD is about twice the size of compact JSON-LD (a real
+  # 500-order FBK schedule: 328 KB vs 156 KB, docs/findings.md F5). Keep it for
+  # debugging only.
+  jsonldPretty: false
+  # Largest record the pipeline will produce. A larger semantic document is
+  # dead-lettered with a reason, and a dead-letter envelope degrades rather
+  # than grow past it (runbooks/dead-letter-replay.md). Raising it also needs
+  # max.message.bytes on the semantic and dead-letter topics; the pipeline
+  # raises its own producer max.request.size to match.
+  maxRecordBytes: 1000000
+
 resources:
   requests:
     cpu: "500m"
@@ -111,6 +123,30 @@ serviceMonitor:
   namespace: ""
   interval: 30s
   labels: {}
+
+metrics:
+  # prometheus.io/* pod annotations, for annotation-based discovery.
+  scrapeAnnotations: true
+
+# Alerts on the §8.4 signals (needs the Prometheus Operator CRDs).
+prometheusRule:
+  enabled: false
+  namespace: ""
+  labels: {}
+  # Share of consumed records dead-lettered over 15 minutes.
+  deadLetterRatioWarning: 0.05
+  # Largest partition lag on any source topic, in records.
+  consumerLagWarning: 1000
+  # p99 of map + validate, in seconds (P2 benchmark: ~35 ms warm for one schedule).
+  latencyP99Warning: 2
+
+# A Grafana dashboard as a ConfigMap, picked up by the Grafana sidecar
+# (the label below is the kube-prometheus-stack default).
+grafanaDashboard:
+  enabled: false
+  namespace: ""
+  labels:
+    grafana_dashboard: "1"
 
 networkPolicy:
   enabled: false

@@ -41,13 +41,20 @@ public final class SemanticTopologyBuilder {
     private final PipelineMetrics metrics;
     private final String pipelineVersion;
     private final boolean prettyJsonLd;
+    private final int maxRecordBytes;
 
     public SemanticTopologyBuilder(ArtefactManifest manifest, PipelineMetrics metrics,
                                    String pipelineVersion, boolean prettyJsonLd) {
+        this(manifest, metrics, pipelineVersion, prettyJsonLd, 1_000_000);
+    }
+
+    public SemanticTopologyBuilder(ArtefactManifest manifest, PipelineMetrics metrics,
+                                   String pipelineVersion, boolean prettyJsonLd, int maxRecordBytes) {
         this.manifest = manifest;
         this.metrics = metrics;
         this.pipelineVersion = pipelineVersion;
         this.prettyJsonLd = prettyJsonLd;
+        this.maxRecordBytes = maxRecordBytes;
     }
 
     public Topology build(RoutingRegistry registry) {
@@ -71,7 +78,8 @@ public final class SemanticTopologyBuilder {
 
     /** Package-private so tests can check that every processor gets its own engines. */
     ProcessorSupplier<byte[], byte[], byte[], ProcessedRecord> processorSupplier(Route route) {
-        return () -> new SemanticProcessor(route, () -> load(route), manifest, metrics, pipelineVersion);
+        return () -> new SemanticProcessor(route, () -> load(route), manifest, metrics, pipelineVersion,
+                maxRecordBytes);
     }
 
     private RouteArtefacts load(Route route) {

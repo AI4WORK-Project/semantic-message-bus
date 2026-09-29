@@ -35,6 +35,27 @@ The record value is a JSON envelope, schema `ai4work.semantic.dead-letter/v2`
 | `mappedJsonLd` | Present whenever mapping succeeded (i.e. for every `validation` failure): the document that was rejected |
 | `validationReport` (+ `validationReportFormat: text/turtle`) | For shape/contract failures: the full SHACL report — `sh:focusNode`, `sh:resultPath`, `sh:resultMessage`, `sh:sourceConstraintComponent` name exactly what failed on which individual |
 
+**Size-limited envelopes.** An envelope never exceeds `SEMBUS_MAX_RECORD_BYTES`
+(the producer would reject it, and the stream task would fail on the same
+input forever). When it would, it degrades in this order, and says so:
+
+| Field present | Meaning | What to do |
+|---|---|---|
+| `mappedJsonLdOmitted` | `mappedJsonLd` was dropped | Re-run the mapping on the original locally (`GUIDE.md` §3) |
+| `validationReportTruncated` | Only the head of the report is kept | The first violations are there; re-validate locally for the rest |
+| `originalPayloadOmitted`, `originalPayloadEncoding: "omitted"` | The original itself did not fit | Read it from `source.topic` / `source.partition` / `source.offset` (below) **before the source topic's retention expires** |
+
+A `mapping`-stage failure whose reason mentions `SEMBUS_MAX_RECORD_BYTES`
+means the message was valid but its JSON-LD was too large to publish: switch
+to compact JSON-LD, or raise the limit together with the topics'
+`max.message.bytes` (PRODUCTION.md §2a), then replay.
+
+```bash
+# the original, when the envelope had to omit it
+kcat -C -b "$BOOTSTRAP" -t "$(jq -r .source.topic envelope.json)" \
+  -p "$(jq -r .source.partition envelope.json)" -o "$(jq -r .source.offset envelope.json)" -c 1 -e > original.bin
+```
+
 **v1 → v2 change:** v1 embedded the original payload as re-parsed JSON. That
 was not verbatim — duplicate keys were silently dropped and numbers
 re-formatted — so a replay was not byte-exact. Tooling reading

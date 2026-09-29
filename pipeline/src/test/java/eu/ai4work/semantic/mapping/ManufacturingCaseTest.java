@@ -19,15 +19,16 @@ import org.apache.jena.riot.RDFParser;
 import org.junit.jupiter.api.Test;
 
 /**
- * End-to-end exercise of the manufacturing demonstrator (spec SEM-01 Annex A,
- * S15): a real scheduler payload mapped, validated and serialized, and a
+ * End-to-end exercise of the manufacturing demonstrator (S15) on FBK's real
+ * solution contract (findings F8 — not the Annex A fragment): a scheduler
+ * payload mapped, validated and serialized, and a
  * deliberately malformed one rejected with a named violated constraint — the
  * P1 exit criterion of §10.
  */
 class ManufacturingCaseTest {
 
-    private static final String MAPPING = "mappings/msws/schedule.yarrrml.yml";
-    private static final String SHAPES = "shapes/msws/schedule.shapes.ttl";
+    private static final String MAPPING = "mappings/msws/fbk-solution.yarrrml.yml";
+    private static final String SHAPES = "shapes/msws/fbk-solution.shapes.ttl";
     private static final String CONTEXT = "context/ai4work.context.jsonld";
 
     private RmlMappingEngine mapper() {
@@ -58,12 +59,13 @@ class ManufacturingCaseTest {
                 .toList();
 
         assertThat(ids).contains(
-                "d:operator/op_1",
-                "d:boxtype/box_A",
-                "d:boxshape/box_A",
+                "d:operator/0",
+                "d:operator/1",
+                "d:boxtype/A",
+                "d:drawer/4",
                 "d:order/15",
                 "d:fillingtask/15",
-                "d:replenishtask/15/drawer-3");
+                "d:replenishtask/17/drawer-3");
     }
 
     @Test
@@ -78,7 +80,41 @@ class ManufacturingCaseTest {
         assertThat(outcome.messages()).isNotEmpty();
         // The dead-letter promise (S9) is that the report names what failed,
         // not merely that something did.
-        assertThat(outcome.summary()).containsIgnoringCase("box").doesNotContain("NullPointerException");
+        assertThat(outcome.summary()).containsIgnoringCase("drawer").doesNotContain("NullPointerException");
+    }
+
+    @Test
+    void everyOrderIsAssignedToTheOperatorWhoseListContainsIt() {
+        // F1 resolved: FBK's real contract lists orders per operator as an
+        // array, so the assignment is mapped (it was unmappable in Annex A).
+        Model mapped = mapper().map(TestArtefacts.readTestPayload("valid-schedule.json"));
+        org.apache.jena.rdf.model.Property assignedTo =
+                mapped.createProperty("https://ontology.ai4work.eu/sws#assignedTo");
+        java.util.Map<String, String> assignment = new java.util.TreeMap<>();
+        mapped.listStatements(null, assignedTo, (org.apache.jena.rdf.model.RDFNode) null).forEach(st ->
+                assignment.put(st.getSubject().getURI().replace("https://data.ai4work.eu/", ""),
+                        st.getObject().asResource().getURI().replace("https://data.ai4work.eu/", "")));
+
+        assertThat(assignment).containsExactlyEntriesOf(new java.util.TreeMap<>(java.util.Map.of(
+                "fillingtask/15", "operator/0", "fillingtask/17", "operator/0",
+                "fillingtask/16", "operator/1", "fillingtask/18", "operator/1")));
+    }
+
+    @Test
+    void semanticViolationsBeyondAJsonSchemaAreEachNamed() {
+        // invalid-schedule.json is valid against FBK's JSON Schema; each
+        // violation below needs the graph (cross-record relationships).
+        Model mapped = mapper().map(TestArtefacts.readTestPayload("invalid-schedule.json"));
+        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES), TestArtefacts.namespaces())
+                .validate(mapped);
+
+        assertThat(outcome.conforms()).isFalse();
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("drawer/4")
+                && m.contains("disabled drawer must not be assigned a box type"));
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("replenishtask/17/drawer-1")
+                && m.contains("only be replenished with the box type the schedule assigns"));
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("fillingtask/16")
+                && m.contains("assigned to exactly one operator"));
     }
 
     @Test
@@ -108,7 +144,7 @@ class ManufacturingCaseTest {
     @Test
     void aReplenishmentForAnOrderNotInTheScheduleIsNonConformant() {
         // Regression: the dependency triples map still emits msws:waitsForTask
-        // for trigger_order_id 99, whose subject is then an untyped, dangling
+        // for order_id 99, whose subject is then an untyped, dangling
         // node that no sh:targetClass shape sees. It used to conform (§4.3).
         Model mapped = mapper().map(TestArtefacts.readTestPayload("dangling-replenishment.json"));
 
@@ -119,7 +155,7 @@ class ManufacturingCaseTest {
         assertThat(outcome.summary()).contains("fillingtask/99");
         assertThat(outcome.reportTurtle())
                 .contains("TypedNodeConstraintComponent")
-                .contains("trigger_order_id must name an order in the same schedule");
+                .contains("order_id must name an order assigned to an operator in the same schedule");
     }
 
     @Test
@@ -139,7 +175,7 @@ class ManufacturingCaseTest {
     }
 
     @Test
-    void theAnnexAInputMapsToTheReviewedGoldenGraph() {
+    void theValidScheduleMapsToTheReviewedGoldenGraph() {
         Model mapped = mapper().map(TestArtefacts.readTestPayload("valid-schedule.json"));
         Model expected = ModelFactory.createDefaultModel();
         RDFParser.source(TestArtefacts.resolve("tests/manufacturing/valid-schedule.expected.ttl"))

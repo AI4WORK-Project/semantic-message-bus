@@ -1,8 +1,28 @@
 {
-  "schedule_date": "2026-07-09",
-  "operators": ["op_2"],
-  "boxes": [ { "type": "box_B", "size": { "width": 300, "depth": 150 } } ],
-  "orders": [ { "order_id": 16, "box_type": "box_B", "due_date": "tomorrow afternoon" } ],
-  "operator_order_lists": { "op_2": [16] },
-  "replenishments": []
+  "operators": 2,
+  "boxes": [ { "box": "A", "size": "L" }, { "box": "B", "size": "M" }, { "box": "F", "size": "S" } ],
+  "drawers": {
+    "lower_level": [ { "drawer": 1, "size": "L", "enabled": true }, { "drawer": 2, "size": "L", "enabled": true } ],
+    "upper_level": [ { "drawer": 3, "size": "M", "enabled": true }, { "drawer": 4, "size": "S", "enabled": false } ]
+  },
+  "drawer_capacities": [ { "box": "A", "capacity": 50 }, { "box": "B", "capacity": 60 }, { "box": "F", "capacity": 80 } ],
+  "box_constructions_per_replenishment": 10,
+  "box_filling_durations": [ { "box": "A", "filling_duration": 15 }, { "box": "B", "filling_duration": 12 }, { "box": "F", "filling_duration": 8 } ],
+  "minimum_remaining_boxes": 0,
+  "orders": {
+    "date": ["2026-07-09", "2026-07-09", "2026-07-09"],
+    "order": [15, 16, 17], "item": [3684, 3685, 3690],
+    "height": [176, 120, 90], "width": [150, 110, 80], "depth": [250, 200, 120],
+    "box": ["A", "B", "F"]
+  },
+  "operator_order_lists": [
+    { "operator": 0, "orders": [ { "id": 15, "box": "A" }, { "id": 16, "box": "B" } ] },
+    { "operator": 1, "orders": [ { "id": 16, "box": "B" }, { "id": 17, "box": "F" } ] }
+  ],
+  "is_solution_optimal": false,
+  "index_of_fragmentation": 12.5,
+  "drawer_box_mapping": [ { "drawer": 1, "box": "A" }, { "drawer": 2, "box": "B" }, { "drawer": 4, "box": "F" } ],
+  "replenishments": [ { "drawer": 1, "box": "F", "order_id": 17 } ],
+  "box_constructions": [1, 2, 1],
+  "solver": { "objective_value": 3.0, "best_objective_bound": 1.0, "user_time": 60.0 }
 }

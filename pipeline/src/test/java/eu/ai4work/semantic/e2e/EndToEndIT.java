@@ -162,10 +162,14 @@ class EndToEndIT {
         Model report = ModelFactory.createDefaultModel();
         RDFParser.fromString(envelope.get("validationReport").asText(), Lang.TURTLE).parse(report);
         String reportText = envelope.get("validationReport").asText();
-        assertThat(reportText).contains("sh:conforms  false").contains("msws:hasHeight").contains("msws:hasDueDate");
+        // Three violations a JSON Schema check would not catch (FBK's schema accepts this payload).
+        assertThat(reportText).contains("sh:conforms  false")
+                .contains("disabled drawer must not be assigned a box type")
+                .contains("only be replenished with the box type the schedule assigns")
+                .contains("assigned to exactly one operator");
 
         assertThat(KafkaHarness.header(dead, "ai4work.failure.stage")).isEqualTo("validation");
-        assertThat(KafkaHarness.header(dead, "ai4work.failure.reason")).contains("hasHeight");
+        assertThat(KafkaHarness.header(dead, "ai4work.failure.reason")).contains("drawer");
         assertThat(kafka.outputFor(env.semanticTopic(), semanticFrom, sent, QUIET))
                 .as("nothing on the semantic topic").isEmpty();
     }
@@ -245,8 +249,10 @@ class EndToEndIT {
         byte[] recovered = DeadLetterEnvelope.originalBytes(envelope);
         assertThat(recovered).isEqualTo(original);
         ObjectNode fixed = (ObjectNode) JSON.readTree(recovered);
-        ((ObjectNode) fixed.at("/boxes/0/size")).put("height", 180);
-        ((ObjectNode) fixed.at("/orders/0")).put("due_date", "2026-07-10T09:00:00");
+        ((ObjectNode) fixed.at("/drawer_box_mapping/2")).put("drawer", 3);   // F goes to enabled drawer 3
+        ((ObjectNode) fixed.at("/replenishments/0")).put("drawer", 3);       // replenish the drawer holding F
+        ((com.fasterxml.jackson.databind.node.ArrayNode) fixed.at("/operator_order_lists/1/orders")).remove(0);
+                                                                              // order 16 assigned once
 
         Map<TopicPartition, Long> semanticFrom = kafka.endOffsets(env.semanticTopic());
         RecordMetadata replayed = kafka.send(env.sourceTopic(), "e2e-06".getBytes(StandardCharsets.UTF_8),
@@ -254,7 +260,8 @@ class EndToEndIT {
 
         ConsumerRecord<byte[], byte[]> out = kafka.outputFor(env.semanticTopic(), semanticFrom, replayed, WAIT)
                 .orElseThrow(() -> new AssertionError("corrected message was not published"));
-        assertThat(new String(out.value(), StandardCharsets.UTF_8)).contains("d:order/16").contains("d:boxshape/box_B");
+        assertThat(new String(out.value(), StandardCharsets.UTF_8)).contains("d:order/16")
+                .contains("d:replenishtask/17/drawer-3");
     }
 
     // ------------------------------------------------------------------ E2E-07
@@ -354,7 +361,7 @@ class EndToEndIT {
 
     @Test
     @Order(10)
-    @DisplayName("E2E-10 P3: a downstream consumer reacts to ontology-typed events end to end")
+    @DisplayName("E2E-10 P3: a downstream consumer reacts to ontology-typed events and alerts the right operator")
     void referenceConsumerReactsToTypedEvents() throws Exception {
         ReplenishmentAlertConsumer consumer = new ReplenishmentAlertConsumer(env.bootstrapServers(),
                 env.semanticTopic(), env.alertTopic(), "e2e-alerts-" + UUID.randomUUID());
@@ -367,18 +374,20 @@ class EndToEndIT {
 
             List<ConsumerRecord<byte[], byte[]>> alerts = kafka.readUntil(env.alertTopic(), alertFrom,
                     read -> read.stream().anyMatch(r -> new String(r.value(), StandardCharsets.UTF_8)
-                            .contains("replenishtask/15/drawer-3")), WAIT);
+                            .contains("replenishtask/17/drawer-3")), WAIT);
             JsonNode alert = null;
             for (ConsumerRecord<byte[], byte[]> r : alerts) {
                 JsonNode candidate = JSON.readTree(r.value());
-                if (candidate.get("task").asText().endsWith("replenishtask/15/drawer-3")) {
+                if (candidate.get("task").asText().endsWith("replenishtask/17/drawer-3")) {
                     alert = candidate;
                 }
             }
             assertThat(alert).as("alert produced by the reference consumer").isNotNull();
             assertThat(alert.get("drawer").asInt()).isEqualTo(3);
-            assertThat(alert.get("startTime").asText()).isEqualTo("2026-07-09T11:30:00");
-            assertThat(alert.get("replenishWith").asText()).isEqualTo("https://data.ai4work.eu/boxtype/box_A");
+            assertThat(alert.get("replenishWith").asText()).isEqualTo("https://data.ai4work.eu/boxtype/F");
+            // Addressed to the operator whose filling task waits for this replenishment.
+            assertThat(alert.get("blockedTask").asText()).isEqualTo("https://data.ai4work.eu/fillingtask/17");
+            assertThat(alert.get("operator").asText()).isEqualTo("https://data.ai4work.eu/operator/0");
             assertThat(alert.get("sourceOntologyVersion").asText()).isEqualTo(manifest.ontologyVersion());
         } finally {
             consumer.stop();

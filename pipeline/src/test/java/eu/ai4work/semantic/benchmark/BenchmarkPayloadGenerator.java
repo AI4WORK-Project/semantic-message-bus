@@ -4,80 +4,91 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 
 /**
- * Synthetic manufacturing scheduler payloads, shaped exactly like the real
- * fixture ({@code artefacts/tests/manufacturing/valid-schedule.json} /
- * spec Annex A), for volume the fixed set of committed sample payloads
- * can't provide. Every generated payload is a distinct event (distinct
- * order/operator/drawer/date), so IRIs, and therefore graph content, differ
- * per call — this exercises the mapping/validation stages the same way a
- * real stream of distinct scheduler events would, rather than the same
- * message replayed.
+ * Synthetic solutions in the shape of FBK's manufacturing-scheduler contract
+ * (POST /schedule response; see docs/testing/fbk-contract.md), for volume the
+ * committed fixtures cannot provide. Every generated message is a distinct
+ * schedule: order ids are {@code seq * 1000 + i}, so IRIs differ per call and
+ * nothing is replayed.
  *
- * <p>Two shapes, matching the spec's own framing of "representative volumes"
- * (§8.1: "per-event data graphs in AI4Work are small (single events)"):
- * {@link #singleOrder(long)} is the documented case and the default for this
- * benchmark; {@link #batch(long, int)} varies the order count per event to
- * show how validation/mapping cost scales with graph size, since nothing in
- * the spec guarantees every producer event stays single-order forever.
+ * <p>Every generated solution is conformant (guarded by
+ * {@code BenchmarkPayloadGeneratorTest}): orders alternate between two
+ * operators, each box type is held by exactly one enabled drawer, the
+ * disabled drawer holds nothing, and the one replenishment refills the drawer
+ * holding the box type of the first order, on behalf of that order.
+ *
+ * <p>A real FBK solution carries about 500 orders per message (one day's
+ * schedule); {@link #schedule(long, int)} generates any size.
  */
 public final class BenchmarkPayloadGenerator {
 
     private static final LocalDate BASE_DATE = LocalDate.of(2026, 7, 9);
+    private static final String[] BOX = {"A", "B", "F"};
+    private static final int[] DRAWER_OF_BOX = {1, 2, 3};
 
     private BenchmarkPayloadGenerator() {
     }
 
-    /** One order, one operator, one replenishment — the Annex A shape. */
+    /** A one-order schedule. */
     public static byte[] singleOrder(long seq) {
-        return batch(seq, 1);
+        return schedule(seq, 1);
     }
 
-    /**
-     * {@code orderCount} orders (and matching replenishments) in one event.
-     *
-     * <p>Box types repeat across orders, so each distinct box type is listed
-     * once, with dimensions derived from the box type itself: a box type has
-     * one shape (the manufacturing shapes require exactly one width, height
-     * and depth per box shape), whatever order references it.
-     */
+    /** Alias kept for the benchmark's --orders-per-event option. */
     public static byte[] batch(long seq, int orderCount) {
+        return schedule(seq, orderCount);
+    }
+
+    public static byte[] schedule(long seq, int orderCount) {
         String date = BASE_DATE.plusDays(seq % 365).toString();
-        String operator = "op_" + (seq % 50);
-        java.util.Map<String, String> boxes = new java.util.LinkedHashMap<>();
-        StringBuilder orders = new StringBuilder();
-        StringBuilder replenishments = new StringBuilder();
-        StringBuilder operatorOrderIds = new StringBuilder();
+        StringBuilder dates = new StringBuilder();
+        StringBuilder ids = new StringBuilder();
+        StringBuilder items = new StringBuilder();
+        StringBuilder heights = new StringBuilder();
+        StringBuilder widths = new StringBuilder();
+        StringBuilder depths = new StringBuilder();
+        StringBuilder boxes = new StringBuilder();
+        StringBuilder op0 = new StringBuilder();
+        StringBuilder op1 = new StringBuilder();
+        StringBuilder constructions = new StringBuilder();
 
         for (int i = 0; i < orderCount; i++) {
             long orderId = seq * 1000 + i;
-            int boxIndex = (int) (orderId % 7);
-            String boxType = "box_" + boxIndex;
-            int drawer = (int) (orderId % 12);
-            boxes.putIfAbsent(boxType, """
-                    {"type":"%s","size":{"width":%d,"height":%d,"depth":%d}}""".formatted(
-                    boxType, 200 + boxIndex * 30, 150 + boxIndex * 20, 100 + boxIndex * 10));
-
-            if (i > 0) {
-                orders.append(',');
-                replenishments.append(',');
-                operatorOrderIds.append(',');
-            }
-            orders.append("""
-                    {"order_id":%d,"box_type":"%s","due_date":"%sT14:00:00"}""".formatted(
-                    orderId, boxType, date));
-            replenishments.append("""
-                    {"drawer":%d,"box":"%s","trigger_order_id":%d,"start_time":"%sT11:30:00"}""".formatted(
-                    drawer, boxType, orderId, date));
-            operatorOrderIds.append(orderId);
+            int b = (int) (orderId % BOX.length);
+            String sep = i == 0 ? "" : ",";
+            dates.append(sep).append('"').append(date).append('"');
+            ids.append(sep).append(orderId);
+            items.append(sep).append(orderId * 7 + 3);
+            heights.append(sep).append(60 + orderId % 120);
+            widths.append(sep).append(50 + orderId % 100);
+            depths.append(sep).append(90 + orderId % 160);
+            boxes.append(sep).append('"').append(BOX[b]).append('"');
+            constructions.append(sep).append(DRAWER_OF_BOX[b]);
+            StringBuilder list = i % 2 == 0 ? op0 : op1;
+            list.append(list.length() == 0 ? "" : ",")
+                    .append("{\"id\":").append(orderId).append(",\"box\":\"").append(BOX[b]).append("\"}");
         }
+        long firstOrder = seq * 1000;
+        int firstBox = (int) (firstOrder % BOX.length);
 
         String json = """
-                {"schedule_date":"%s","operators":["%s"],\
-                "boxes":[%s],"orders":[%s],\
-                "operator_order_lists":{"%s":[%s]},\
-                "replenishments":[%s]}""".formatted(
-                date, operator, String.join(",", boxes.values()), orders, operator, operatorOrderIds,
-                replenishments);
+                {"operators":2,\
+                "boxes":[{"box":"A","size":"L"},{"box":"B","size":"M"},{"box":"F","size":"S"}],\
+                "drawers":{"lower_level":[{"drawer":1,"size":"L","enabled":true},{"drawer":2,"size":"L","enabled":true}],\
+                "upper_level":[{"drawer":3,"size":"M","enabled":true},{"drawer":4,"size":"S","enabled":false}]},\
+                "drawer_capacities":[{"box":"A","capacity":50},{"box":"B","capacity":60},{"box":"F","capacity":80}],\
+                "box_constructions_per_replenishment":10,\
+                "box_filling_durations":[{"box":"A","filling_duration":15},{"box":"B","filling_duration":12},\
+                {"box":"F","filling_duration":8}],\
+                "minimum_remaining_boxes":0,\
+                "orders":{"date":[%s],"order":[%s],"item":[%s],"height":[%s],"width":[%s],"depth":[%s],"box":[%s]},\
+                "operator_order_lists":[{"operator":0,"orders":[%s]},{"operator":1,"orders":[%s]}],\
+                "is_solution_optimal":true,"index_of_fragmentation":0.0,\
+                "drawer_box_mapping":[{"drawer":1,"box":"A"},{"drawer":2,"box":"B"},{"drawer":3,"box":"F"}],\
+                "replenishments":[{"drawer":%d,"box":"%s","order_id":%d}],\
+                "box_constructions":[%s],\
+                "solver":{"objective_value":1.0,"best_objective_bound":1.0,"user_time":1.0}}""".formatted(
+                dates, ids, items, heights, widths, depths, boxes, op0, op1,
+                DRAWER_OF_BOX[firstBox], BOX[firstBox], firstOrder, constructions);
         return json.getBytes(StandardCharsets.UTF_8);
     }
 }

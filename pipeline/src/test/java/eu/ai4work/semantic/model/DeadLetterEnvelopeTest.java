@@ -51,4 +51,59 @@ class DeadLetterEnvelopeTest {
         assertThat(envelope.get("validationReportFormat").asText()).isEqualTo("text/turtle");
         assertThat(envelope.get("source").get("offset").asLong()).isEqualTo(7L);
     }
+
+    private static JsonNode buildCapped(byte[] original, byte[] mapped, String report, int maxBytes)
+            throws Exception {
+        byte[] bytes = DeadLetterEnvelope.build("r", "t", 0, 7L, FailureStage.VALIDATION, "why",
+                original, mapped, report, "o", "m", "s", "p", maxBytes);
+        assertThat(bytes.length).as("envelope size").isLessThanOrEqualTo(maxBytes);
+        return JSON.readTree(bytes);
+    }
+
+    private static byte[] mappedOf(int bytes) {
+        return ("{\"@context\":{},\"@graph\":[{\"@id\":\"" + "x".repeat(bytes) + "\"}]}")
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void anEnvelopeThatFitsIsNotDegraded() throws Exception {
+        JsonNode envelope = buildCapped("{}".getBytes(StandardCharsets.UTF_8), mappedOf(100), "report", 10_000);
+
+        assertThat(envelope.has("mappedJsonLd")).isTrue();
+        assertThat(envelope.has("mappedJsonLdOmitted")).isFalse();
+        assertThat(envelope.has("validationReportTruncated")).isFalse();
+    }
+
+    @Test
+    void anOversizedEnvelopeDropsTheMappedJsonLdFirst() throws Exception {
+        byte[] original = "{\"orders\":[1,2,3]}".getBytes(StandardCharsets.UTF_8);
+        JsonNode envelope = buildCapped(original, mappedOf(20_000), "short report", 5_000);
+
+        assertThat(envelope.has("mappedJsonLd")).isFalse();
+        assertThat(envelope.get("mappedJsonLdOmitted").asText()).isNotBlank();
+        assertThat(envelope.get("validationReport").asText()).isEqualTo("short report");
+        assertThat(DeadLetterEnvelope.originalBytes(envelope)).as("replay still possible").isEqualTo(original);
+    }
+
+    @Test
+    void thenTruncatesTheReportKeepingItsHead() throws Exception {
+        byte[] original = "{}".getBytes(StandardCharsets.UTF_8);
+        String report = "HEAD-OF-REPORT\n" + "z".repeat(20_000);
+        JsonNode envelope = buildCapped(original, mappedOf(20_000), report, 5_000);
+
+        assertThat(envelope.get("validationReport").asText()).startsWith("HEAD-OF-REPORT").contains("truncated");
+        assertThat(envelope.get("validationReportTruncated").asText()).isNotBlank();
+        assertThat(DeadLetterEnvelope.originalBytes(envelope)).isEqualTo(original);
+    }
+
+    @Test
+    void omitsTheOriginalOnlyAsALastResortAndSaysWhereToFindIt() throws Exception {
+        byte[] original = ("{\"big\":\"" + "y".repeat(20_000) + "\"}").getBytes(StandardCharsets.UTF_8);
+        JsonNode envelope = buildCapped(original, null, null, 5_000);
+
+        assertThat(envelope.get("originalPayloadEncoding").asText()).isEqualTo("omitted");
+        assertThat(envelope.get("originalPayloadOmitted").asText()).contains("source");
+        assertThat(envelope.get("source").get("offset").asLong()).isEqualTo(7L);
+        assertThat(DeadLetterEnvelope.originalBytes(envelope)).isNull();
+    }
 }

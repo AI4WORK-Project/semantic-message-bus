@@ -31,12 +31,21 @@ Kubernetes (the Helm chart is linted/rendered in CI, not deployed here).
 - Network access on the first run (Maven dependencies, images); later runs
   reuse the `sembus-m2` volume.
 
+The fixtures are only meaningful if they match what the scheduler really
+emits. That is checked separately, not by this suite:
+[`tools/check-fbk-contract.sh`](../../tools/check-fbk-contract.sh) validates
+every fixture against FBK's JSON Schema and runs FBK's own example output
+through the mapping and shapes (CI job `fbk-contract`;
+[fbk-contract.md](fbk-contract.md)). Run it before this suite after any
+fixture, mapping or shapes change.
+
 ## 3. Running it
 
 ```bash
 ./e2e/run-e2e.sh                 # everything; tears the stack down afterwards
 ./e2e/run-e2e.sh --keep          # leave the stack running to explore
 ./e2e/run-e2e.sh --skip-upgrade  # functional scenarios only (~3 min)
+./e2e/run-e2e.sh --skip-secure   # no secured-broker phase
 ./e2e/run-e2e.sh --load=6000 --rate=200   # heavier rolling-upgrade load
 ```
 
@@ -62,7 +71,7 @@ minutes on a laptop, most of it building the image and the load phase.
 | Functional scenarios | [`EndToEndIT`](../../pipeline/src/test/java/eu/ai4work/semantic/e2e/EndToEndIT.java) (JUnit, tag `e2e`, excluded from `mvn test`) |
 | Load / upgrade driver | [`E2eLoad`](../../pipeline/src/test/java/eu/ai4work/semantic/e2e/E2eLoad.java) |
 | Reference consumer (P3) | [`ReplenishmentAlertConsumer`](../../pipeline/src/test/java/eu/ai4work/semantic/e2e/ReplenishmentAlertConsumer.java) |
-| Fixtures | `artefacts/tests/manufacturing/*.json` |
+| Fixtures | `artefacts/tests/manufacturing/*.json` — in the shape of FBK's real solution contract, schema-valid ([fbk-contract.md](fbk-contract.md)) |
 | Expected output | `artefacts/tests/manufacturing/valid-schedule.expected.ttl` (reviewed golden graph) |
 
 **Topics** are provisioned by the `topics` service, never by the pipeline
@@ -110,25 +119,40 @@ pipeline's provenance headers (`ai4work.source.topic/.partition/.offset`,
 | ID | Spec | Steps | Expected |
 |---|---|---|---|
 | **E2E-00** | P0 exit | Query every instance's admin endpoints | `/healthz`, `/readyz` 200; `/artefacts` state RUNNING and versions equal `manifest.yaml`; `/metrics` exports `sembus_build_info` with the ontology version |
-| **E2E-01** | P1 exit, §4.3, S6, S7, S11 | Produce `valid-schedule.json` (the Annex A input) with a key | Semantic record: same key and partition; JSON-LD with `@context`; every node has `@id` and `@type`, none blank; **graph isomorphic to the golden `valid-schedule.expected.ttl`**; route/ontology/mapping/shapes/pipeline version headers correct |
-| **E2E-02** | P1 exit, S9, §4.3 | Produce `invalid-schedule.json` (missing box height, non-dateTime due date) | Nothing on the semantic topic. Dead-letter envelope v2: stage `validation`, original payload **byte-identical**, mapped JSON-LD attached, parseable Turtle report with `sh:conforms false` naming `msws:hasHeight` and `msws:hasDueDate`; failure headers present |
+| **E2E-01** | P1 exit, §4.3, S6, S7, S11 | Produce `valid-schedule.json` (a 4-order, 2-operator solution in FBK's contract shape) with a key | Semantic record: same key and partition; JSON-LD with `@context`; every node has `@id` and `@type`, none blank; **graph isomorphic to the golden `valid-schedule.expected.ttl`**; route/ontology/mapping/shapes/pipeline version headers correct |
+| **E2E-02** | P1 exit, S9, §4.3 | Produce `invalid-schedule.json` — valid against FBK's JSON Schema, but: replenishment of drawer 1 with box F while drawer 1 holds box A; box F mapped to disabled drawer 4; order 16 in both operators' lists | Nothing on the semantic topic. Dead-letter envelope v2: stage `validation`, original payload **byte-identical**, mapped JSON-LD attached, parseable Turtle report with `sh:conforms false` and all three violations ("only be replenished with the box type the schedule assigns", "disabled drawer must not be assigned a box type", "assigned to exactly one operator"); failure headers present, reason mentions `drawer` |
 | **E2E-03** | §4.3 | Produce truncated JSON | Dead-letter, stage `mapping`, verbatim payload, no mapped JSON-LD, no report |
-| **E2E-04** | §4.3 (R4) | Produce `dangling-replenishment.json` (replenishment for an order not in the schedule) | Quarantined with a report naming `TypedNodeConstraintComponent` and `d:fillingtask/99`; nothing published |
+| **E2E-04** | §4.3 (R4) | Produce `dangling-replenishment.json` (replenishment for `order_id` 99, which is in no operator's list) | Quarantined with a report naming `TypedNodeConstraintComponent` and `d:fillingtask/99`; nothing published |
 | **E2E-05** | §8.3, S7 | Produce the same event twice, then the same event with every field and array reordered | All three semantic records are **byte-identical** |
-| **E2E-06** | S9, §8.3 | Produce an invalid event; from the dead-letter envelope alone, recover the exact bytes, fix the two errors, re-publish to the **source** topic | Recovered bytes equal the original; the corrected event is published (`d:order/16`, `d:boxshape/box_B`) |
+| **E2E-06** | S9, §8.3 | Produce `invalid-schedule.json`; from the dead-letter envelope alone, recover the exact bytes, fix the three errors (box F mapped to enabled drawer 3 instead of 4; replenishment moved to drawer 3; order 16 removed from operator 1's list), re-publish to the **source** topic | Recovered bytes equal the original; the corrected event is published (`d:order/16`, `d:replenishtask/17/drawer-3`) |
 | **E2E-07** | S14 | (a) Produce one event; compare source-topic end offsets and re-read the record. (b) Produce to `mfg.unrouted.topic` | (a) Source topic grew by exactly one record, which is byte-identical to what was produced. (b) No output of any kind; the pipeline's consumer group has committed offsets for the source topic and **none** for the unrouted, semantic or dead-letter topics |
 | **E2E-08** | S11, S14 (R10) | Produce with a `traceparent` header and spoofed `ai4work.ontology.version` / `ai4work.source.offset` headers | `traceparent` passes through; exactly one of each `ai4work.*` header, carrying the pipeline's values |
 | **E2E-09** | §8.4 (R8) | Snapshot metrics; produce one valid, one invalid, one unparseable event | Deltas across all instances: consumed +3, mapped +2, validated +2, published +1, dead-lettered{validation} +1, {mapping} +1 |
-| **E2E-10** | P3 exit | Start the reference consumer; produce the Annex A event | An alert appears on `mfg.replenishment.alerts` for `d:replenishtask/15/drawer-3` (drawer 3, 11:30, `d:boxtype/box_A`), derived purely from the `msws:ReplenishTask` class and ontology properties — the consumer contains no scheduler field names |
+| **E2E-10** | P3 exit | Start the reference consumer; produce `valid-schedule.json` | An alert appears on `mfg.replenishment.alerts` for `d:replenishtask/17/drawer-3`: drawer 3, replenish with `d:boxtype/F`, blocked task `d:fillingtask/17`, operator `d:operator/0` (the operator the blocked task is `sws:assignedTo`), source ontology version from the header — derived purely from the `msws:ReplenishTask` class and ontology properties (`msws:waitsForTask`, `sws:assignedTo`); the consumer contains no scheduler field names |
 | **E2E-11** | §4.3 | Produce 3 events for each of 6 keys | Every output keeps its key and partition; per key, outputs appear in production order |
 
 ### Multi-instance rolling upgrade (`E2eLoad`)
 
 | ID | Spec | Steps | Expected |
 |---|---|---|---|
-| **E2E-12a** | S10 | Start `pipeline-v2` (ontology `0.1.1-e2e`) while v1 runs under load | v2 becomes ready and joins the consumer group; reports the new version |
+| **E2E-12a** | S10 | Start `pipeline-v2` (ontology `9.0.0-e2e-upgrade`) while v1 runs under load | v2 becomes ready and joins the consumer group; reports the new version |
 | **E2E-12b** | §8.2 | Stop v1 gracefully mid-stream | Clean shutdown |
 | **E2E-12** | **P2 exit**, S10, S11, §8.2, §8.3 | 3,000 distinct conformant events at ~100/s spanning the whole sequence above; wait for lag 0; verify | **Every event delivered at least once (no loss)**; records carry both ontology versions (mixed window observable, S11); the last 10% of the stream carries only the new version; no dead letters; duplicates counted and reported (allowed: at-least-once, and they are byte-identical by E2E-05) |
+
+### Secured broker (SASL/SCRAM + ACLs, after the upgrade phase)
+
+The broker's `SECURE` listener (`kafka:9094`, SASL_PLAINTEXT, SCRAM-SHA-512)
+enforces ACLs through `StandardAuthorizer`; PLAINTEXT clients stay super
+users, so the scenarios above are unaffected. Users, ACLs and test
+credentials: `e2e/secure/README.md`. The plaintext instances are stopped
+first so the probe is enriched only once.
+
+| ID | Spec | Steps | Expected |
+|---|---|---|---|
+| **E2E-S1** | §9, Q8 | Start `pipeline-secure` with `SEMBUS_KAFKA_PROPERTIES_FILE` and only the least-privilege ACLs (read source, write semantic + dead-letter, read own group); publish `valid-schedule.json` with a unique key | The keyed record reaches the semantic topic carrying `ai4work.pipeline.version: e2e-secure`; no cluster-level permission needed |
+| **E2E-S2** | §9 | Start with a wrong SCRAM password | Process exits non-zero, log says `Authentication failed` |
+| **E2E-S3** | §9, Q8, §7 | Start as a principal without the dead-letter topic ACL | Process exits non-zero with `TopicAuthorizationException` naming `semantic.dead-letter` — a provisioning error fails the deployment, not the first bad record |
+| **E2E-M1** | §8.4 | Scrape `/metrics` of the secured instance | `sembus_*`, `kafka_consumer_fetch_manager_records_lag_max` and `jvm_*` present — the inputs of the chart's PrometheusRule and dashboard |
 
 ## 7. Reading the report
 

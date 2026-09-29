@@ -39,8 +39,8 @@ public final class MappingValidationBenchmark {
     private record Engines(RmlMappingEngine mapper, ShapeValidator validator, JsonLdSerializer serializer) {
         static Engines load(Path artefactsDir) {
             return new Engines(
-                    RmlMappingEngine.load(artefactsDir.resolve("mappings/msws/schedule.rml.ttl")),
-                    ShapeValidator.load(artefactsDir.resolve("shapes/msws/schedule.shapes.ttl"),
+                    RmlMappingEngine.load(artefactsDir.resolve("mappings/msws/fbk-solution.rml.ttl")),
+                    ShapeValidator.load(artefactsDir.resolve("shapes/msws/fbk-solution.shapes.ttl"),
                             eu.ai4work.semantic.config.ArtefactManifest.load(artefactsDir).namespaces()),
                     JsonLdSerializer.load(artefactsDir.resolve("context/ai4work.context.jsonld"), false));
         }

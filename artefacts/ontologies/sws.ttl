@@ -16,7 +16,7 @@
 
 <https://ontology.ai4work.eu/sws> a owl:Ontology ;
     rdfs:label "AI4Work Shared Work Space ontology (placeholder subset)" ;
-    owl:versionInfo "0.1.0-placeholder" .
+    owl:versionInfo "0.2.0-placeholder" .
 
 sws:Actor        a owl:Class ; rdfs:label "Actor" .
 sws:HumanActor   a owl:Class ; rdfs:label "Human actor" ; rdfs:subClassOf sws:Actor .

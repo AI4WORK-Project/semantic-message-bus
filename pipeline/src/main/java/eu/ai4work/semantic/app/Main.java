@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.streams.KafkaStreams;
 import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.Topology;
@@ -55,7 +56,7 @@ public final class Main {
 
         PipelineMetrics metrics = new PipelineMetrics(manifest, config.pipelineVersion());
         SemanticTopologyBuilder topologyBuilder = new SemanticTopologyBuilder(
-                manifest, metrics, config.pipelineVersion(), config.prettyJsonLd());
+                manifest, metrics, config.pipelineVersion(), config.prettyJsonLd(), config.maxRecordBytes());
         Topology topology = topologyBuilder.build(registry);
         LOG.info("Topology:\n{}", topology.describe());
 
@@ -82,6 +83,7 @@ public final class Main {
             return StreamsUncaughtExceptionHandler.StreamThreadExceptionResponse.REPLACE_THREAD;
         });
 
+        AutoCloseable runtimeMetrics = metrics.bindRuntime(streams);
         try (AdminServer admin = new AdminServer(config.adminPort(), metrics, manifest, registry,
                 config.pipelineVersion(), streams::state)) {
             admin.start();
@@ -90,6 +92,11 @@ public final class Main {
             CountDownLatch shutdownLatch = new CountDownLatch(1);
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 LOG.info("Shutdown requested, closing Kafka Streams");
+                try {
+                    runtimeMetrics.close();
+                } catch (Exception e) {
+                    LOG.warn("Could not unbind Kafka Streams metrics", e);
+                }
                 streams.close(Duration.ofSeconds(30));
                 shutdownLatch.countDown();
             }, "shutdown-hook"));
@@ -107,6 +114,12 @@ public final class Main {
         props.put(StreamsConfig.NUM_STREAM_THREADS_CONFIG, config.streamThreads());
         props.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, config.processingGuarantee());
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, config.autoOffsetReset());
+        // The processor dead-letters any output above maxRecordBytes, so the
+        // producer must accept at least that much plus headers and batch
+        // overhead; never below Kafka's own default. The topic's
+        // max.message.bytes on the broker must be raised to match (PRODUCTION.md).
+        props.put(StreamsConfig.producerPrefix(ProducerConfig.MAX_REQUEST_SIZE_CONFIG),
+                Math.max(1_048_576, config.maxRecordBytes() + 65_536));
         return props;
     }
 }

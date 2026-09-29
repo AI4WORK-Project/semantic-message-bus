@@ -23,12 +23,17 @@ needed, it's a separate, explicit conversation (see
 
 1. **The topic name**, and whether it's already receiving traffic in a real
    environment (dev/staging/prod) or is still being designed.
-2. **Sample payloads** — several, covering the range of shapes your topic
-   actually produces: a typical message, and anything unusual (optional
-   fields present vs. absent, edge-case values, the largest/smallest event
-   you expect). The manufacturing route's fixtures
+2. **Your published schema, and sample payloads** — a machine-readable
+   schema (JSON Schema or equivalent) of what the topic really carries, plus
+   several samples covering the range of shapes your topic actually
+   produces: a typical message, and anything unusual (optional fields
+   present vs. absent, edge-case values, the largest/smallest event you
+   expect). The manufacturing route's fixtures
    (`artefacts/tests/manufacturing/`) are the template: one conformant
-   sample, one that's deliberately broken in a documented way.
+   sample, one that's deliberately broken in a documented way, all valid
+   against the producer's own schema. See
+   [Publish your real schema](#publish-your-real-schema-and-add-a-contract-check)
+   for why the schema matters more than a description in a specification.
 3. **A description of the fields** — what each one means, its unit/format
    (is `due_date` local time or UTC? is `width` millimetres?), and which
    fields are stable identifiers (see below) versus derived/optional data.
@@ -87,11 +92,24 @@ significantly easier, and one shape actively defeats it:
 - **Prefer arrays of objects over object-keyed maps** for anything you
   expect to be mapped to individuals. `artefacts/mappings/` uses JSONPath,
   which iterates arrays naturally but **cannot iterate a JSON object's own
-  keys as values**. The manufacturing payload's `operator_order_lists`
-  (`{"op_1": [15, 16]}`) is the concrete example of this failing — see
-  [findings.md](findings.md) F1: the operator→order assignment is currently
-  unmappable because of exactly this shape. `[{"operator": "op_1", "orders": [15, 16]}]`
-  would have mapped cleanly.
+  keys as values**. The manufacturing example in SEM-01 Annex A gave
+  `operator_order_lists` as `{"op_1": [15, 16]}`, and the operator→order
+  assignment was unmappable because of exactly this shape
+  ([findings.md](findings.md) F1). FBK's real scheduler output uses the array
+  form, `[{"operator": 0, "orders": [{"id": 15, "box": "A"}, ...]}]`, and
+  that maps cleanly: `sws:assignedTo` is now populated for every filling task.
+- **Don't encode meaning by position.** JSONPath references in RML see
+  values, never array indices, so anything whose meaning depends on where it
+  sits is not recoverable ([findings.md](findings.md) F9):
+  - *columnar arrays* — FBK's `orders: {"order": [15, 16], "date": [...], "item": [...]}`
+    describes order *i* across parallel arrays, which cannot be zipped back
+    into one order's date, item and dimensions;
+  - *list order as data* — the order of an operator's `orders` list is their
+    work sequence, and an unkeyed integer array such as `box_constructions`
+    has no key at all.
+
+  Emit one object per entity (`[{"order": 15, "date": ..., "item": ...}]`)
+  and an explicit `position` field where sequence matters.
 - **Give entities a stable identifier field** if you want them to become
   individuals with a durable identity (S7) — an order id, a task id, a
   device serial number. Without one, the mapping has to derive an IRI from
@@ -108,9 +126,29 @@ significantly easier, and one shape actively defeats it:
   the ontology property definition agree with reality.
 
 None of this blocks onboarding — a payload that doesn't follow these can
-still be mapped, sometimes with more mapping effort (or, as in the
-`operator_order_lists` case, with a documented gap rather than a mapping at
-all) rather than a rejection.
+still be mapped, sometimes with more mapping effort (or, as with FBK's
+columnar `orders`, with a documented gap rather than a mapping at all)
+rather than a rejection.
+
+## Publish your real schema and add a contract check
+
+The manufacturing route was first written against the payload in SEM-01
+Annex A, which turned out not to be what the scheduler emits: the old
+mapping would have dead-lettered every real message
+([findings.md](findings.md) F8). The fix was not a better description in a
+document but a check against the producer's own artefacts:
+
+- **Publish the schema** of what you actually emit, in your repository,
+  next to the code that produces it, with at least one real example output.
+- **Add a contract check** for your route, modelled on
+  [`tools/check-fbk-contract.sh`](../tools/check-fbk-contract.sh): it
+  validates every fixture under `artefacts/tests/<domain>/` against your
+  schema at a pinned commit, runs your own example output through the
+  mapping and shapes, and reports when your `main` has moved past the pin.
+  It runs in CI (job `fbk-contract`); see
+  [testing/fbk-contract.md](testing/fbk-contract.md).
+- **Change the schema before the payload.** A schema change is then a
+  visible diff someone reviews, instead of a wave of dead letters.
 
 ## Headers on your records
 

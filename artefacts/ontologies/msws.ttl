@@ -17,7 +17,7 @@
 <https://ontology.ai4work.eu/msws> a owl:Ontology ;
     rdfs:label "AI4Work Manufacturing Shared Work Space ontology (placeholder subset)" ;
     owl:imports <https://ontology.ai4work.eu/sws> ;
-    owl:versionInfo "0.1.0-placeholder" .
+    owl:versionInfo "0.2.0-placeholder" .
 
 # --- actors ----------------------------------------------------------
 msws:FillOperator a owl:Class ; rdfs:label "Fill operator" ;
@@ -43,7 +43,7 @@ msws:ReplenishTask  a owl:Class ; rdfs:label "Replenish task" ; rdfs:subClassOf 
 
 msws:fillsOrder     a owl:ObjectProperty ; rdfs:domain msws:FillingTask ; rdfs:range msws:PackagingOrder .
 msws:waitsForTask   a owl:ObjectProperty ; rdfs:domain sws:Task ; rdfs:range sws:Task .
-msws:hasDrawerID    a owl:DatatypeProperty ; rdfs:domain msws:ReplenishTask ; rdfs:range xsd:integer .
+msws:hasDrawerID    a owl:DatatypeProperty ; rdfs:range xsd:integer .   # used on msws:ReplenishTask and msws:Drawer
 msws:replenishWith  a owl:ObjectProperty ; rdfs:domain msws:ReplenishTask ; rdfs:range msws:PackagingBoxType .
 msws:hasStartTime   a owl:DatatypeProperty ; rdfs:subPropertyOf sws:hasStartTime ;
     rdfs:domain sws:Task ; rdfs:range xsd:dateTime .
@@ -54,3 +54,21 @@ msws:hasStartTime   a owl:DatatypeProperty ; rdfs:subPropertyOf sws:hasStartTime
 msws:PackagingSchedule a owl:Class ; rdfs:label "Packaging schedule" .
 msws:hasScheduleDate   a owl:DatatypeProperty ;
     rdfs:domain msws:PackagingSchedule ; rdfs:range xsd:date .
+
+# --- FBK scheduler contract (PROPOSED — pending TTS, see docs/findings.md F8 and
+#     docs/open-questions-plan.md Q17). Introduced to map the real
+#     manufacturing-scheduler output; each term must be confirmed, renamed or
+#     replaced in the authoritative msws.ttl (the pipeline will list any that
+#     the real ontology lacks — ArtefactConsistency).
+msws:hasBoxSize        a owl:DatatypeProperty ; rdfs:domain msws:PackagingBoxType ; rdfs:range xsd:string ;
+    rdfs:comment "Size class of a box type (S, M, L)." .
+
+msws:Drawer            a owl:Class ; rdfs:label "Drawer" ;
+    rdfs:comment "A named drawer slot of the packaging machine (Q17: drawers as named individuals)." .
+msws:hasDrawerSize     a owl:DatatypeProperty ; rdfs:domain msws:Drawer ; rdfs:range xsd:string .
+msws:hasDrawerLevel    a owl:DatatypeProperty ; rdfs:domain msws:Drawer ; rdfs:range xsd:string ;
+    rdfs:comment "lower or upper." .
+msws:isEnabled         a owl:DatatypeProperty ; rdfs:domain msws:Drawer ; rdfs:range xsd:boolean .
+msws:holdsBoxType      a owl:ObjectProperty ; rdfs:domain msws:Drawer ; rdfs:range msws:PackagingBoxType ;
+    rdfs:comment "The box type assigned to a drawer by the schedule (drawer_box_mapping)." .
+msws:replenishesDrawer a owl:ObjectProperty ; rdfs:domain msws:ReplenishTask ; rdfs:range msws:Drawer .

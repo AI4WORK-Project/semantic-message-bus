@@ -50,6 +50,41 @@ public final class DeadLetterEnvelope {
             String mappingVersion,
             String shapesVersion,
             String pipelineVersion) {
+        return build(routeId, sourceTopic, sourcePartition, sourceOffset, stage, failureReason, originalPayload,
+                mappedJsonLd, validationReportTurtle, ontologyVersion, mappingVersion, shapesVersion,
+                pipelineVersion, Integer.MAX_VALUE);
+    }
+
+    /**
+     * As above, but never larger than {@code maxBytes} — the largest record the
+     * dead-letter topic accepts. A record the producer rejects as too large
+     * would fail the stream task on the same input again and again, so the
+     * envelope degrades instead, dropping first what can be rebuilt:
+     * <ol>
+     *   <li>the mapped JSON-LD (reproducible by re-running the mapping);</li>
+     *   <li>then the tail of the SHACL report (the first violations stay);</li>
+     *   <li>only as a last resort the original payload — its
+     *       {@code source} topic/partition/offset still locate it, for as long
+     *       as the source topic retains it.</li>
+     * </ol>
+     * Each omission is recorded in the envelope ({@code …Omitted} /
+     * {@code …Truncated} fields), so nothing is dropped silently.
+     */
+    public static byte[] build(
+            String routeId,
+            String sourceTopic,
+            int sourcePartition,
+            long sourceOffset,
+            FailureStage stage,
+            String failureReason,
+            byte[] originalPayload,
+            byte[] mappedJsonLd,
+            String validationReportTurtle,
+            String ontologyVersion,
+            String mappingVersion,
+            String shapesVersion,
+            String pipelineVersion,
+            int maxBytes) {
 
         ObjectNode root = JSON.createObjectNode();
         root.put("schema", SCHEMA);
@@ -82,6 +117,35 @@ public final class DeadLetterEnvelope {
             root.put("validationReport", validationReportTurtle);
             root.put("validationReportFormat", "text/turtle");
         }
+
+        byte[] bytes = write(root);
+        if (bytes.length <= maxBytes) {
+            return bytes;
+        }
+        String reason = "envelope exceeded the maximum record size of " + maxBytes + " bytes";
+        if (root.has("mappedJsonLd")) {
+            root.remove("mappedJsonLd");
+            root.put("mappedJsonLdOmitted", reason);
+            bytes = write(root);
+        }
+        if (bytes.length > maxBytes && root.has("validationReport")) {
+            String report = root.get("validationReport").asText();
+            int keep = Math.max(0, report.length() - (bytes.length - maxBytes) - 256);
+            root.put("validationReport", report.substring(0, keep) + "\n# ... truncated\n");
+            root.put("validationReportTruncated", reason);
+            bytes = write(root);
+        }
+        if (bytes.length > maxBytes) {
+            root.remove("originalPayload");
+            root.remove("originalPayloadBase64");
+            root.put("originalPayloadEncoding", "omitted");
+            root.put("originalPayloadOmitted", reason + "; re-read it from source.topic/partition/offset");
+            bytes = write(root);
+        }
+        return bytes;
+    }
+
+    private static byte[] write(ObjectNode root) {
         try {
             return JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(root);
         } catch (JsonProcessingException e) {
@@ -111,7 +175,7 @@ public final class DeadLetterEnvelope {
         return switch (encoding) {
             case "utf-8" -> envelope.get("originalPayload").asText().getBytes(StandardCharsets.UTF_8);
             case "base64" -> Base64.getDecoder().decode(envelope.get("originalPayloadBase64").asText());
-            case "none" -> null;
+            case "none", "omitted" -> null;
             default -> throw new IllegalArgumentException("Unknown originalPayloadEncoding '" + encoding + "'");
         };
     }

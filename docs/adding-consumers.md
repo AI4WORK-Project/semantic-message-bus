@@ -31,14 +31,33 @@ many individuals the event contains:
 
 ```json
 {
-  "@context": { "msws": "https://ontology.ai4work.eu/msws#", "d": "https://data.ai4work.eu/", ... },
+  "@context": { "msws": "https://ontology.ai4work.eu/msws#", "sws": "https://ontology.ai4work.eu/sws#", "d": "https://data.ai4work.eu/", ... },
   "@graph": [
-    { "@id": "d:order/15", "@type": "msws:PackagingOrder", "msws:hasOrderID": {"@value": "15", "@type": "xsd:integer"}, ... },
-    { "@id": "d:operator/op_1", "@type": ["msws:FillOperator", "sws:HumanActor"] },
+    ...
+    { "@id": "d:drawer/3", "@type": "msws:Drawer", "msws:hasDrawerID": {"@value": "3", "@type": "xsd:integer"},
+      "msws:holdsBoxType": {"@id": "d:boxtype/F"}, "msws:isEnabled": {"@value": "true", "@type": "xsd:boolean"}, ... },
+    { "@id": "d:fillingtask/17", "@type": ["msws:FillingTask", "sws:Task"],
+      "msws:fillsOrder": {"@id": "d:order/17"},
+      "msws:waitsForTask": {"@id": "d:replenishtask/17/drawer-3"},
+      "sws:assignedTo": {"@id": "d:operator/0"} },
+    { "@id": "d:operator/0", "@type": ["msws:FillOperator", "sws:HumanActor"] },
+    { "@id": "d:order/15", "@type": "msws:PackagingOrder", "msws:hasOrderID": {"@value": "15", "@type": "xsd:integer"},
+      "msws:hasPackagingBox": {"@id": "d:boxtype/A"} },
+    { "@id": "d:replenishtask/17/drawer-3", "@type": ["msws:ReplenishTask", "sws:Task"],
+      "msws:hasDrawerID": {"@value": "3", "@type": "xsd:integer"},
+      "msws:replenishWith": {"@id": "d:boxtype/F"}, "msws:replenishesDrawer": {"@id": "d:drawer/3"} },
     ...
   ]
 }
 ```
+
+(Excerpt of what `valid-schedule.json` produces; the full expected graph is
+[`valid-schedule.expected.ttl`](../artefacts/tests/manufacturing/valid-schedule.expected.ttl).
+The manufacturing route maps operators, order assignments, orders, filling
+tasks, box types, drawers and replenishments. It does not carry per-order
+dates or dimensions, the order of an operator's work, or solver metadata —
+the scheduler's output encodes those by array position, which RML cannot
+read ([findings.md](findings.md) F9, Q16).)
 
 Every node has an `@id` (globally unique, content-derived — see
 [Identity](#identity-you-can-rely-on) below) and at least one `@type` — this
@@ -89,10 +108,23 @@ The same real-world entity (an order, an operator, a task) gets the same
 `@id` every time it appears, in every message, across every event it's
 mentioned in. This is what makes it safe to:
 
-- Accumulate history across events (e.g., build a per-operator task list by
-  keying on `d:operator/op_1` across many messages).
+- Accumulate history across events (e.g., build a per-order history by
+  keying on `d:order/15` across many messages).
 - Cross-reference an entity mentioned in two different events without a
   join key of your own.
+
+Two current exceptions in the manufacturing route, both waiting on the
+producer:
+
+- **Operator IRIs are schedule-local.** `d:operator/0` is minted from the
+  scheduler's positional index `0..operators-1`, not from a person or
+  station, so `d:operator/0` in two schedules is not necessarily the same
+  human ([findings.md](findings.md) F10). Use it to group work *within one
+  message*; do not key history on it across messages.
+- **Task IRIs are order-scoped, not schedule-scoped.** `d:fillingtask/15`
+  and `d:replenishtask/17/drawer-3` carry no schedule identifier, because the
+  scheduler's output has none; if the same order is re-planned, the next
+  schedule describes the same task IRI ([findings.md](findings.md) F7).
 
 IRIs are **names, not URLs** — nothing dereferences them over HTTP, and you
 shouldn't try to either (spec §4.4).
@@ -166,14 +198,25 @@ Model model = ModelFactory.createDefaultModel();
 RDFParser.fromString(new String(record.value(), UTF_8), Lang.JSONLD).parse(model);
 for (Resource task : model.listSubjectsWithProperty(RDF.type, model.createResource(MSWS + "ReplenishTask")).toList()) {
     int drawer = task.getProperty(model.createProperty(MSWS + "hasDrawerID")).getInt();
-    String start = task.getProperty(model.createProperty(MSWS + "hasStartTime")).getLiteral().getLexicalForm();
-    // ... raise the alert
+    Resource with = task.getProperty(model.createProperty(MSWS + "replenishWith")).getResource();
+    // the filling task that waits for this replenishment, and the operator it is assigned to
+    Resource blocked = model.listSubjectsWithProperty(model.createProperty(MSWS + "waitsForTask"), task)
+            .nextOptional().orElse(null);
+    Statement op = blocked == null ? null : blocked.getProperty(model.createProperty(SWS + "assignedTo"));
+    // ... raise Alert(task, drawer, replenishWith, blockedTask, operator)
 }
 ```
 
-It contains none of the scheduler's field names (`drawer`,
-`trigger_order_id`, `start_time`). A second producer mapped to the same
-ontology would trigger the same alerts with no change to the consumer.
+For `valid-schedule.json` that is one alert: task
+`d:replenishtask/17/drawer-3`, drawer 3, replenish with `d:boxtype/F`,
+blocked task `d:fillingtask/17`, operator `d:operator/0`. The operator IRI
+is only used to address alerts within that one schedule, which is safe
+while operator IRIs are schedule-local (see [Identity](#identity-you-can-rely-on)).
+
+It contains none of the scheduler's field names (`drawer`, `order_id`,
+`operator_order_lists`, `drawer_box_mapping`). A second producer mapped to
+the same ontology would trigger the same alerts with no change to the
+consumer.
 
 ## Testing your consumer locally
 

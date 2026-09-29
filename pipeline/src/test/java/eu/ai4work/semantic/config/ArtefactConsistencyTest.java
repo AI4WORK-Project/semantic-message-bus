@@ -28,11 +28,11 @@ class ArtefactConsistencyTest {
     @Test
     void aManifestVersionThatDoesNotMatchTheOntologiesRefusesToDeploy(@TempDir Path tmp) throws IOException {
         Path root = TestArtefacts.copyTo(tmp);
-        replace(root.resolve("manifest.yaml"), "ontologyVersion: 0.1.0-placeholder", "ontologyVersion: 9.9.9");
+        replace(root.resolve("manifest.yaml"), "ontologyVersion: 0.2.0-placeholder", "ontologyVersion: 9.9.9");
 
         assertThatThrownBy(() -> ArtefactConsistency.verify(root, ArtefactManifest.load(root), RoutingRegistry.load(root)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("owl:versionInfo '0.1.0-placeholder'")
+                .hasMessageContaining("owl:versionInfo '0.2.0-placeholder'")
                 .hasMessageContaining("'9.9.9'");
     }
 
@@ -42,18 +42,18 @@ class ArtefactConsistencyTest {
         // ontology (or misspelt in the mapping) would otherwise produce a graph
         // no shape targets, and conform silently.
         Path root = TestArtefacts.copyTo(tmp);
-        replace(root.resolve("mappings/msws/schedule.rml.ttl"), "msws:hasDueDate", "msws:hasDeadline");
+        replace(root.resolve("mappings/msws/fbk-solution.rml.ttl"), "msws:hasOrderID", "msws:hasOrderNumber");
 
         assertThatThrownBy(() -> ArtefactConsistency.verify(root, ArtefactManifest.load(root), RoutingRegistry.load(root)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("https://ontology.ai4work.eu/msws#hasDeadline")
+                .hasMessageContaining("https://ontology.ai4work.eu/msws#hasOrderNumber")
                 .hasMessageContaining("no ontology under ontologies/ declares");
     }
 
     @Test
     void aShapeTargetingAnUndeclaredClassRefusesToDeploy(@TempDir Path tmp) throws IOException {
         Path root = TestArtefacts.copyTo(tmp);
-        replace(root.resolve("shapes/msws/schedule.shapes.ttl"),
+        replace(root.resolve("shapes/msws/fbk-solution.shapes.ttl"),
                 "sh:targetClass msws:PackagingOrder", "sh:targetClass msws:PackingOrder");
 
         assertThatThrownBy(() -> ArtefactConsistency.verify(root, ArtefactManifest.load(root), RoutingRegistry.load(root)))
