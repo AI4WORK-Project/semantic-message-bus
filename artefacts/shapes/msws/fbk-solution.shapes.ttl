@@ -3,15 +3,18 @@
 # Spec: SEM-01 §4.1 stage 3, S9, Q4 (v1 scope: cardinality, datatype,
 # value ranges, class membership), Q17 (constraints over drawers).
 #
-# SHACL Core only — no SPARQL-based constraints on the hot path. The two
-# cross-node rules (replenished drawer, disabled drawer) use sh:equals on
-# a sequence path and sh:or, both part of SHACL Core.
+# SHACL Core only — no SPARQL-based constraints on the hot path. The
+# cross-node rules (replenished drawer, disabled and enabled drawers, box
+# fits drawer) use sh:equals on a sequence path and sh:or, both part of
+# SHACL Core.
 #
-# Invariants checked against FBK's published example solution before
-# being encoded here (docs/testing/fbk-contract.md). Deliberately NOT
-# encoded: "drawer size = box size" — the real solution places M boxes in
-# L drawers and S boxes in M drawers; a box fits in an equal or larger drawer,
-# an ordering SHACL Core cannot express on string size classes.
+# Invariants checked against FBK's published example solution and its
+# solver's real output before being encoded here
+# (docs/testing/fbk-contract.md). The drawer and replenishment rules
+# mirror FBK's own feasibility validator (manufacturing/validator.py at
+# f8b638d) where they can be stated on the graph; its sequence rules
+# (overlapping replenishments, drawer levels over time, box_constructions)
+# need positions the mapping does not carry (docs/findings.md F9).
 # =====================================================================
 @prefix sh:    <http://www.w3.org/ns/shacl#> .
 @prefix msws:  <https://ontology.ai4work.eu/msws#> .
@@ -72,6 +75,12 @@ shp:FillingTaskShape a sh:NodeShape ;
         sh:class msws:ReplenishTask ;
         sh:nodeKind sh:IRI ;
         sh:message "Anything a filling task waits for must be a replenish task of the same schedule." ;
+    ] ;
+    # FBK validator, rule replenishment-overlap: two replenishments cannot start at the same order.
+    sh:property [
+        sh:path msws:waitsForTask ;
+        sh:maxCount 1 ;
+        sh:message "At most one replenishment can start at an order (replenishments with the same order_id overlap)." ;
     ] .
 
 shp:ReplenishTaskShape a sh:NodeShape ;
@@ -144,6 +153,41 @@ shp:DrawerShape a sh:NodeShape ;
         [ sh:path msws:holdsBoxType ; sh:maxCount 0 ]
     ) ;
     sh:message "A disabled drawer must not be assigned a box type (drawer_box_mapping)." .
+
+# FBK validator, rule mapping: every enabled drawer holds a box type. The
+# converse of the disabled-drawer rule above; together, a drawer holds a box
+# type exactly when it is enabled.
+shp:EnabledDrawerShape a sh:NodeShape ;
+    sh:targetClass msws:Drawer ;
+    sh:or (
+        [ sh:path msws:isEnabled ; sh:hasValue false ]
+        [ sh:path msws:holdsBoxType ; sh:minCount 1 ]
+    ) ;
+    sh:message "An enabled drawer must be assigned a box type (every enabled drawer needs an entry in drawer_box_mapping)." .
+
+# FBK validator, rule mapping: a box fits a drawer of equal or larger size
+# (S < M < L). The ordering is spelled out per drawer size; a drawer with no
+# box type has no values on the path, so the last branch holds vacuously.
+shp:BoxFitsDrawerShape a sh:NodeShape ;
+    sh:targetClass msws:Drawer ;
+    sh:or (
+        [ sh:property [ sh:path msws:hasDrawerSize ; sh:in ( "L" ) ] ]
+        [ sh:property [ sh:path msws:hasDrawerSize ; sh:in ( "M" ) ] ;
+          sh:property [ sh:path ( msws:holdsBoxType msws:hasBoxSize ) ; sh:in ( "S" "M" ) ] ]
+        [ sh:property [ sh:path ( msws:holdsBoxType msws:hasBoxSize ) ; sh:in ( "S" ) ] ]
+    ) ;
+    sh:message "The box type assigned to a drawer must fit it: its size must not exceed the drawer's (S < M < L; drawer_box_mapping)." .
+
+# FBK validator, rule constructions: every order's box is taken from a drawer
+# holding that box type, so a box type that is ordered must be held by some
+# drawer of the schedule.
+shp:OrderedBoxTypeShape a sh:NodeShape ;
+    sh:targetObjectsOf msws:hasPackagingBox ;
+    sh:property [
+        sh:path [ sh:inversePath msws:holdsBoxType ] ;
+        sh:minCount 1 ;
+        sh:message "A box type used by an order must be held by at least one drawer (drawer_box_mapping), or the order cannot be built." ;
+    ] .
 
 # Whatever waits for a replenish task must be a filling task of this
 # schedule: catches a replenishment whose order_id is in no operator's list.

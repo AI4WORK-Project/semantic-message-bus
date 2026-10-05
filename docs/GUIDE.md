@@ -46,7 +46,7 @@ curl localhost:8080/artefacts
 {
   "pipelineVersion": "dev",
   "state": "RUNNING",
-  "artefacts": { "artefactsVersion": "0.3.0", "ontologyVersion": "0.2.0-placeholder", ... },
+  "artefacts": { "artefactsVersion": "0.4.0", "ontologyVersion": "0.2.0-placeholder", ... },
   "routes": [ { "id": "manufacturing-schedule", "enabled": true, "sourceTopic": "mfg.schedule.output", ... } ]
 }
 ```
@@ -141,7 +141,7 @@ Every record — semantic or dead-letter — carries these headers
 |---|---|---|
 | `ai4work.route.id` | `manufacturing-schedule` | Which routing-registry entry produced this |
 | `ai4work.ontology.version` | `0.2.0-placeholder` | Lets consumers handle a mixed-version window during rollout (S11) |
-| `ai4work.mapping.version` / `.shapes.version` | `0.2.0` / `0.3.0` | Same, per artefact |
+| `ai4work.mapping.version` / `.shapes.version` | `0.2.0` / `0.4.0` | Same, per artefact |
 | `ai4work.pipeline.version` | `0.1.0` | Release that produced the record |
 | `ai4work.source.topic` / `.partition` / `.offset` | `mfg.schedule.output` / `0` / `42` | Exact provenance back to the original record |
 

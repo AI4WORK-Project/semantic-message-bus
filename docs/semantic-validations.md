@@ -79,30 +79,64 @@ validates the graph that
 [`fbk-solution.yarrrml.yml`](../artefacts/mappings/msws/fbk-solution.yarrrml.yml)
 produces from FBK's scheduler solution
 ([findings.md](findings.md) F8). Every rule below was checked against FBK's
-own 500-order example before it was encoded
-([testing/fbk-contract.md](testing/fbk-contract.md)).
+own 500-order example and against its solver's real output on
+`tests/instances/` before it was encoded
+([testing/fbk-contract.md](testing/fbk-contract.md)). Since shapes 0.4.0
+the drawer and replenishment rules mirror FBK's own feasibility validator
+(`manufacturing/validator.py`, FBK `f8b638d`) wherever the graph can show
+them — see [below](#fbks-validator-and-the-shapes).
 
 | Shape | Target | Checks |
 |---|---|---|
 | `FillOperatorShape` | `msws:FillOperator` | IRI node |
 | `PackagingOrderShape` | `msws:PackagingOrder` | exactly one `xsd:integer` `hasOrderID`; exactly one `hasPackagingBox`, a `msws:PackagingBoxType` of the same schedule (listed in `boxes`) |
 | `PackagingBoxTypeShape` | `msws:PackagingBoxType` | exactly one `hasBoxSize`, in `("S" "M" "L")` |
-| `FillingTaskShape` | `msws:FillingTask` | exactly one `fillsOrder` (a `msws:PackagingOrder`); **exactly one `sws:assignedTo`** (a `msws:FillOperator`) — an order that appears in two operators' lists gets two and fails; every `waitsForTask` is a `msws:ReplenishTask` |
+| `FillingTaskShape` | `msws:FillingTask` | exactly one `fillsOrder` (a `msws:PackagingOrder`); **exactly one `sws:assignedTo`** (a `msws:FillOperator`) — an order that appears in two operators' lists gets two and fails; every `waitsForTask` is a `msws:ReplenishTask`; **at most one `waitsForTask`** — two replenishments starting at the same order overlap |
 | `ReplenishTaskShape` | `msws:ReplenishTask` | exactly one `xsd:integer` `hasDrawerID`, one `replenishWith` (box type), one `replenishesDrawer` (a `msws:Drawer`); **the replenished drawer holds the replenishment box**: `sh:path ( msws:replenishesDrawer msws:holdsBoxType ) ; sh:equals msws:replenishWith` (Q17) |
 | `DrawerShape` | `msws:Drawer` | exactly one `xsd:integer` `hasDrawerID`; one `hasDrawerSize` in S/M/L; one `hasDrawerLevel` in `("lower" "upper")` — a drawer id listed on both levels gets two and fails; one `xsd:boolean` `isEnabled`; at most one `holdsBoxType` (a box type of the schedule); **a disabled drawer holds nothing**: `sh:or ( [ isEnabled hasValue true ] [ holdsBoxType maxCount 0 ] )` (Q17) |
+| `EnabledDrawerShape` | `msws:Drawer` | **an enabled drawer holds a box type**: `sh:or ( [ isEnabled hasValue false ] [ holdsBoxType minCount 1 ] )` — with `DrawerShape`, a drawer holds a box type exactly when it is enabled |
+| `BoxFitsDrawerShape` | `msws:Drawer` | **the box fits the drawer** (S < M < L): `sh:or` of three branches — an L drawer; an M drawer whose box size is in `("S" "M")`; any drawer whose box size is in `("S")` (vacuously true for a drawer with no box) |
+| `OrderedBoxTypeShape` | `sh:targetObjectsOf msws:hasPackagingBox` | **a box type that is ordered is held by some drawer**: `[ sh:inversePath msws:holdsBoxType ] ; sh:minCount 1` — otherwise the order cannot be built |
 | `WaitingTaskShape` | `sh:targetSubjectsOf msws:waitsForTask` | whatever waits for a replenish task is a `msws:FillingTask` — catches a replenishment whose `order_id` is in no operator's list |
 
 Deliberately **not** encoded: "drawer size = box size". The real solution
-places M boxes in L drawers and S boxes in M drawers; "fits in an equal or
-larger drawer" is an ordering over string size classes that SHACL Core
-cannot express. Nor can the shapes check anything the mapping does not carry
-(per-order dates and dimensions, execution order, solver metadata —
-findings F9, Q16).
+places M boxes in L drawers and S boxes in M drawers; the rule is "fits in an
+equal or larger drawer", which `BoxFitsDrawerShape` spells out per size
+because SHACL Core has no ordering over string size classes. Nor can the
+shapes check anything the mapping does not carry (per-order dates and
+dimensions, execution order, solver metadata — findings F9, Q16).
+
+### FBK's validator and the shapes
+
+FBK's `manufacturing/validator.py` simulates a plan step by step. Its rules,
+and where each one stands here:
+
+| FBK rule | Here |
+|---|---|
+| `mapping`: a disabled drawer holds nothing | `DrawerShape` (since 0.3.0) |
+| `mapping`: every enabled drawer holds a box | `EnabledDrawerShape` |
+| `mapping`: the box fits the drawer | `BoxFitsDrawerShape` |
+| `mapping`: drawer mapped twice (to different boxes) | `DrawerShape`, `holdsBoxType maxCount 1` |
+| `replenishment`: the drawer holds the replenishment's box | `ReplenishTaskShape`, `sh:equals` (since 0.3.0) |
+| `replenishment`: the order exists | `WaitingTaskShape` and the output contract (since 0.3.0) |
+| `replenishment-overlap`: two start at the same order | `FillingTaskShape`, `waitsForTask maxCount 1` |
+| `constructions`: an ordered box type is in some drawer | `OrderedBoxTypeShape` |
+| `operators`: an order listed under two operators | `FillingTaskShape`, `assignedTo maxCount 1` (since 0.3.0) |
+| `replenishment-overlap`: a replenishment starts while another runs | **not checkable** — needs the order's position in the construction sequence (F9) |
+| `operators`: round-robin order and position in each list | **not checkable** — list positions are not mapped (F9) |
+| `constructions`, `drawer-selection`, `minimum-remaining`, `replenishment` (drawer full when replenished): drawer levels over time | **not checkable** — needs `box_constructions` and the sequence (F9) |
+| `input-copy`: input fields echoed unchanged | **not checkable** — the request is not on the bus |
+
+So a schedule can conform and still be infeasible. `valid-schedule.json` is
+one: FBK's validator reports that it replenishes drawer 3 while it is still
+full and that its `box_constructions` do not follow the construction
+sequence — both sequence rules. All of FBK's real solver output passes both
+FBK's validator and the shapes ([testing/fbk-contract.md](testing/fbk-contract.md)).
 
 ### What the non-conformant fixtures produce
 
 [`invalid-schedule.json`](../artefacts/tests/manufacturing/invalid-schedule.json)
-is valid against FBK's JSON Schema; each of its three defects is only visible
+is valid against FBK's JSON Schema; each of its four defects is only visible
 in the graph, across records:
 
 | Defect in the payload | Focus node | `sh:message` |
@@ -110,11 +144,26 @@ in the graph, across records:
 | `replenishments: [{"drawer": 1, "box": "F", "order_id": 17}]`, but `drawer_box_mapping` gives drawer 1 box A | `d:replenishtask/17/drawer-1` | "A drawer can only be replenished with the box type the schedule assigns to it (drawer_box_mapping)." |
 | `drawer_box_mapping` assigns box F to drawer 4, which is `"enabled": false` | `d:drawer/4` | "A disabled drawer must not be assigned a box type (drawer_box_mapping)." |
 | order 16 is in both operator 0's and operator 1's `orders` | `d:fillingtask/16` | "Every order must be assigned to exactly one operator (it must appear in exactly one operator_order_lists entry)." |
+| drawer 3 is enabled but has no `drawer_box_mapping` entry (box F went to drawer 4 instead) | `d:drawer/3` | "An enabled drawer must be assigned a box type (every enabled drawer needs an entry in drawer_box_mapping)." (since shapes 0.4.0) |
 
 `sh:equals` reports one result per differing value, so the first defect
 appears twice in the report (value `d:boxtype/A` and value `d:boxtype/F`).
-`ManufacturingCaseTest.semanticViolationsBeyondAJsonSchemaAreEachNamed` and
-E2E-02 assert all three messages.
+`ManufacturingCaseTest.semanticViolationsBeyondAJsonSchemaAreEachNamed`
+asserts all four messages; E2E-02 asserts the first three.
+
+[`infeasible-drawers.json`](../artefacts/tests/manufacturing/infeasible-drawers.json)
+breaks the rules shapes 0.4.0 added from FBK's validator — again valid
+against FBK's JSON Schema, and FBK's validator reports the same defects:
+
+| Defect in the payload | Focus node | `sh:message` |
+|---|---|---|
+| drawer 4 is enabled, but `drawer_box_mapping` gives it no box | `d:drawer/4` | "An enabled drawer must be assigned a box type (every enabled drawer needs an entry in drawer_box_mapping)." |
+| box A (size L) is mapped to drawer 3 (size M) | `d:drawer/3` | "The box type assigned to a drawer must fit it: its size must not exceed the drawer's (S < M < L; drawer_box_mapping)." |
+| two replenishments (drawers 1 and 3) both have `order_id` 17 | `d:fillingtask/17` | "At most one replenishment can start at an order (replenishments with the same order_id overlap)." |
+| order 17 uses box F, which no drawer holds | `d:boxtype/F` | "A box type used by an order must be held by at least one drawer (drawer_box_mapping), or the order cannot be built." |
+
+`ManufacturingCaseTest.drawerAndReplenishmentRulesOfFbksValidatorAreEachNamed`
+asserts all four, and that nothing else is reported.
 
 [`dangling-replenishment.json`](../artefacts/tests/manufacturing/dangling-replenishment.json)
 has a replenishment for `order_id` 99, which no operator's list contains:

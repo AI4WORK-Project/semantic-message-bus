@@ -89,7 +89,8 @@ strategy and replenishment granularity, run through its own server):
 |---|---|
 | 1 | All 4 fixtures valid |
 | 1b | All 8 solver outputs valid: `tests/instances/instance0`–`3` and `large_8drawers_1/2`, `large_9drawers_1/2`. `instance_not_solvable.json` correctly returns HTTP 400 `{"message":"No solution has been found for the given problem"}` — an error body, not a solution, so it never reaches the route |
-| 2 | `instance_solution.json` and all 8 solver outputs map and **conform** |
+| 2 | `instance_solution.json` and all 8 solver outputs map and **conform**, also to shapes 0.4.0 (FBK's validator rules) |
+| — | FBK's own `manufacturing/validator.py` reports all 8 solver outputs feasible |
 
 | Input | Bytes in | Orders | Triples | Compact JSON-LD |
 |---|---|---|---|---|

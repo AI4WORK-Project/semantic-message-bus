@@ -210,7 +210,19 @@ output encode meaning by position:
   the position. This is also why the D4.8 claim "a SPARQL query can retrieve
   an operator's executable work sequence" does not hold yet.
 - **`box_constructions`** — an integer array with no key; `msws:FormingTask`
-  (box forming) therefore cannot be minted (Q-N4).
+  (box forming) therefore cannot be minted (Q-N4). FBK's validator
+  (`manufacturing/validator.py`, `f8b638d`) shows what it means:
+  `box_constructions[i]` is the drawer the *i*-th box is taken from, in
+  construction sequence (orders by start time).
+
+Consequence for validation (2026-10-06): FBK's feasibility rules that follow
+drawer levels over that sequence — replenishments that overlap in time, a
+drawer used while empty or under replenishment, a drawer replenished while
+full, minimum remaining boxes, round-robin assignment — cannot be shapes. A
+schedule can therefore conform and be infeasible; the repository's own
+`valid-schedule.json` is one
+([semantic-validations.md](semantic-validations.md#fbks-validator-and-the-shapes)).
+The rules the graph can show are encoded since shapes 0.4.0.
 
 Options: (1) FBK emits row-form orders and an explicit `position` per list
 entry (cheapest, backwards-compatible if added alongside); (2) a declared,

@@ -115,6 +115,32 @@ class ManufacturingCaseTest {
                 && m.contains("only be replenished with the box type the schedule assigns"));
         assertThat(outcome.messages()).anyMatch(m -> m.contains("fillingtask/16")
                 && m.contains("assigned to exactly one operator"));
+        // Box F went to disabled drawer 4 instead of enabled drawer 3, which is left empty.
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("drawer/3")
+                && m.contains("enabled drawer must be assigned a box type"));
+    }
+
+    @Test
+    void drawerAndReplenishmentRulesOfFbksValidatorAreEachNamed() {
+        // infeasible-drawers.json is valid against FBK's JSON Schema; each defect
+        // breaks a rule of FBK's own feasibility validator that the graph can show.
+        Model mapped = mapper().map(TestArtefacts.readTestPayload("infeasible-drawers.json"));
+        ValidationOutcome outcome = ShapeValidator.load(TestArtefacts.resolve(SHAPES), TestArtefacts.namespaces())
+                .validate(mapped);
+
+        assertThat(outcome.conforms()).isFalse();
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("drawer/4")
+                && m.contains("enabled drawer must be assigned a box type"));
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("drawer/3")
+                && m.contains("must fit it"));
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("fillingtask/17")
+                && m.contains("At most one replenishment can start at an order"));
+        assertThat(outcome.messages()).anyMatch(m -> m.contains("boxtype/F")
+                && m.contains("must be held by at least one drawer"));
+        // Nothing else: drawers 1 and 2 (L) fit their boxes, both replenishments
+        // target drawers holding box A.
+        assertThat(outcome.messages()).noneMatch(m -> m.contains("drawer/1") || m.contains("drawer/2")
+                || m.contains("only be replenished with"));
     }
 
     @Test
