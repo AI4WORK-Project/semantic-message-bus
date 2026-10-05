@@ -13,7 +13,7 @@ again silently.
 | Test | [`FbkUpstreamContractTest`](../../pipeline/src/test/java/eu/ai4work/semantic/mapping/FbkUpstreamContractTest.java) |
 | CI | job `fbk-contract` in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml); output goes to the job summary |
 | Upstream | `github.com/AI4WORK-Project/manufacturing-scheduler` |
-| Pinned commit | `f8495e92614e84ad59b5e95cff8a990082867ef8` |
+| Pinned commit | `f8b638dd08f095ed1eccbe6cc3e93e2b6e55f8e6` (was `f8495e9` until 2026-10-06) |
 | Route artefacts | [`fbk-solution.yarrrml.yml`](../../artefacts/mappings/msws/fbk-solution.yarrrml.yml), [`fbk-solution.shapes.ttl`](../../artefacts/shapes/msws/fbk-solution.shapes.ttl), fixtures under [`artefacts/tests/manufacturing/`](../../artefacts/tests/manufacturing/) |
 
 ---
@@ -56,6 +56,22 @@ Without `-Dfbk.dir`, `FbkUpstreamContractTest` is skipped, not failed, so
 tools/check-fbk-contract.sh                          # clone at the pinned commit
 FBK_DIR=../manufacturing-scheduler tools/check-fbk-contract.sh   # use an existing checkout
 FBK_REF=<commit> tools/check-fbk-contract.sh         # try a different commit
+FBK_SOLUTIONS=<dir> tools/check-fbk-contract.sh      # also check real solver output (below)
+```
+
+`FBK_SOLUTIONS` points at a directory of `*.json` responses of FBK's
+`POST /schedule`. Each is validated against FBK's JSON Schema (step 1b) and
+run through mapping and shapes by `FbkUpstreamContractTest`
+(`-Dfbk.solutions`), with the same entity-count assertions. To produce them:
+
+```bash
+cd <FBK checkout> && docker build -t fbk-scheduler .
+docker run -d --name fbk-sched -p 15000:5000 fbk-scheduler
+mkdir ../solutions
+for f in tests/instances/*.json; do   # instance_not_solvable.json returns 400: skip it
+  curl -s --fail -X POST --json @"$f" "http://localhost:15000/schedule?time_limit=60" \
+    -o ../solutions/"$(basename "$f" .json)".solution.json || true
+done; docker rm -f fbk-sched
 ```
 
 Needs Docker, and network access unless `FBK_DIR` is set (step 3 then just
@@ -66,12 +82,30 @@ non-zero. The surefire report is left at
 
 ## 3. Last result
 
-At the pinned commit `f8495e9`, 2026-09-29:
+At the pinned commit `f8b638d`, 2026-10-06 (FBK's solver with the `enumerate`
+strategy and replenishment granularity, run through its own server):
 
 | Step | Result |
 |---|---|
-| 1 | All 4 fixtures valid: `dangling-replenishment.json`, `invalid-schedule.json`, `valid-schedule-reordered.json`, `valid-schedule.json` |
-| 2 | `instance_solution.json`: 123,977 bytes in → 3,593 triples, 500 orders, 155,573 bytes compact JSON-LD; **conforms** |
+| 1 | All 4 fixtures valid |
+| 1b | All 8 solver outputs valid: `tests/instances/instance0`–`3` and `large_8drawers_1/2`, `large_9drawers_1/2`. `instance_not_solvable.json` correctly returns HTTP 400 `{"message":"No solution has been found for the given problem"}` — an error body, not a solution, so it never reaches the route |
+| 2 | `instance_solution.json` and all 8 solver outputs map and **conform** |
+
+| Input | Bytes in | Orders | Triples | Compact JSON-LD |
+|---|---|---|---|---|
+| `instance_solution.json` (FBK example) | 123,977 | 500 | 3,593 | 155,573 |
+| `instance0` | 23,646 | 300 | 2,187 | 94,380 |
+| `instance3` | 46,171 | 600 | 4,341 | 188,457 |
+| `large_8drawers_1` | 303,741 | 4,000 | 28,756 | 1,259,864 |
+| `large_9drawers_2` | 304,391 | 4,000 | 28,835 | 1,263,536 |
+
+Output keys did not change between `f8495e9` and `f8b638d`, so the mapping,
+shapes and fixtures are unchanged; only the pin moved. **The four `large_*`
+outputs are 1.26 MB of compact JSON-LD, above the default
+`SEMBUS_MAX_RECORD_BYTES` (1,000,000): the pipeline would dead-letter them at
+stage `mapping`** ([findings.md](../findings.md) F11). That is the guardrail
+working, but real scheduler output of this size needs a decision (raise the
+limit and the broker's `message.max.bytes`, or split) before pilot use.
 
 The 156 KB of compact JSON-LD for 500 orders is why the pipeline has a record
 size guardrail (`SEMBUS_MAX_RECORD_BYTES`, [findings.md](../findings.md) F11).

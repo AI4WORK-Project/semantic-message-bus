@@ -11,7 +11,7 @@ not the design. What is left are decisions only their owners can make. They
 are grouped into **four asks**, one per owner, so each owner gets one message
 instead of seventeen.
 
-Last reviewed: 2026-09-29 (D4.8 v1.0 §2.2.4; FBK manufacturing-scheduler `f8495e9`).
+Last reviewed: 2026-09-29 (D4.8 v1.0 §2.2.4; FBK manufacturing-scheduler `f8495e9`; pin bumped to `f8b638d` 2026-10-06).
 
 Legend: ✅ closed · 🟢 default in place, confirmation only · 🟡 partly answered · 🔴 open, needs a decision · ⚠️ conflicting sources
 

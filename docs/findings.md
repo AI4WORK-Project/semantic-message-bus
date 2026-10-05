@@ -250,3 +250,10 @@ forever. Now:
   recording every omission in the envelope;
 - the producer's `max.request.size` is raised to match the limit;
 - Helm defaults to compact JSON-LD (`output.jsonldPretty: false`).
+
+**Update 2026-10-06 (R1).** FBK's own `tests/instances/large_*drawers_*.json`
+solve to 4,000-order schedules whose compact JSON-LD is ~1.26 MB, over the
+default limit: they would be dead-lettered at stage `mapping`. The limit is
+working as designed; whether pilot schedules reach this size is a question for
+FBK (Ask 1), and the answer decides between raising `SEMBUS_MAX_RECORD_BYTES`
+together with the broker's `message.max.bytes`, or splitting the schedule.

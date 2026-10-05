@@ -28,7 +28,7 @@ import org.junit.jupiter.api.TestFactory;
  * Annex A example and the real contract had drifted apart.
  *
  * <p>Needs a checkout of the FBK repository, so it only runs when
- * {@code -Dfbk.dir=<checkout>} is set; {@code tools/check-fbk-contract.sh}
+ * {@code -Dfbk.dir=<checkout>} is set (optionally with {@code -Dfbk.solutions=<dir>} for extra solver output); {@code tools/check-fbk-contract.sh}
  * does that at the pinned commit. Without it the test is skipped, not failed.
  */
 class FbkUpstreamContractTest {
@@ -53,6 +53,18 @@ class FbkUpstreamContractTest {
                     .toList();
         }
         assertThat(solutions).as("solution examples under " + dir).isNotEmpty();
+
+        // Real solver output (e.g. responses of FBK's POST /schedule for tests/instances/*.json),
+        // kept outside the FBK checkout; see docs/testing/fbk-contract.md.
+        String extra = System.getProperty("fbk.solutions", "");
+        if (!extra.isBlank()) {
+            List<Path> generated;
+            try (Stream<Path> files = Files.list(Path.of(extra))) {
+                generated = files.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
+            }
+            assertThat(generated).as("solution files under " + extra).isNotEmpty();
+            solutions = Stream.concat(solutions.stream(), generated.stream()).toList();
+        }
         return solutions.stream().map(p -> DynamicTest.dynamicTest(p.getFileName().toString(), () -> check(p)));
     }
 
