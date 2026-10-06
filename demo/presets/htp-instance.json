@@ -1,0 +1,21 @@
+{
+  "operators": 2,
+  "boxes": [ {"box": "A", "size": "L"}, {"box": "B", "size": "M"}, {"box": "C", "size": "S"} ],
+  "drawers": {
+    "lower_level": [ {"drawer": 1, "size": "L", "enabled": true}, {"drawer": 2, "size": "M", "enabled": true} ],
+    "upper_level": [ {"drawer": 3, "size": "M", "enabled": true}, {"drawer": 4, "size": "S", "enabled": false} ]
+  },
+  "drawer_capacities": [ {"box": "A", "capacity": 4}, {"box": "B", "capacity": 4}, {"box": "C", "capacity": 4} ],
+  "box_constructions_per_replenishment": 2,
+  "box_filling_durations": [ {"box": "A", "filling_duration": 15}, {"box": "B", "filling_duration": 12}, {"box": "C", "filling_duration": 8} ],
+  "minimum_remaining_boxes": 0,
+  "orders": {
+    "date": ["2026-10-07","2026-10-07","2026-10-07","2026-10-07","2026-10-07","2026-10-07","2026-10-07","2026-10-07","2026-10-07","2026-10-07"],
+    "order": [101,102,103,104,105,106,107,108,109,110],
+    "item":  [3684,3397,8372,4084,5599,7049,7327,4313,5812,2132],
+    "height":[176,117,90,268,120,194,86,79,26,183],
+    "width": [150,110,80,276,110,287,161,77,93,43],
+    "depth": [250,200,120,188,90,110,58,55,84,272],
+    "box":   ["A","B","C","A","B","A","C","A","B","A"]
+  }
+}

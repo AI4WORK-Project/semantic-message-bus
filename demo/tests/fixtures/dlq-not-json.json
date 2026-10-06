@@ -1,0 +1,20 @@
+{
+  "schema": "ai4work.semantic.dead-letter/v2",
+  "routeId": "manufacturing-schedule",
+  "failureStage": "mapping",
+  "failureReason": "RML mapping fbk-solution.rml.ttl failed on this record: JsonParseException: Unrecognized token 'this': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 6]",
+  "occurredAt": "2026-10-06T13:53:13.958931004Z",
+  "source": {
+    "topic": "mfg.schedule.output",
+    "partition": 2,
+    "offset": 4
+  },
+  "artefacts": {
+    "ontologyVersion": "0.2.0-placeholder",
+    "mappingVersion": "0.2.0",
+    "shapesVersion": "0.4.0",
+    "pipelineVersion": "0.4.0-362edda"
+  },
+  "originalPayload": "this is not json",
+  "originalPayloadEncoding": "utf-8"
+}

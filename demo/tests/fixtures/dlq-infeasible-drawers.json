@@ -1,0 +1,264 @@
+{
+  "schema": "ai4work.semantic.dead-letter/v2",
+  "routeId": "manufacturing-schedule",
+  "failureStage": "validation",
+  "failureReason": "https://data.ai4work.eu/drawer/4 An enabled drawer must be assigned a box type (every enabled drawer needs an entry in drawer_box_mapping). | https://data.ai4work.eu/fillingtask/17 <https://ontology.ai4work.eu/msws#waitsForTask>: At most one replenishment can start at an order (replenishments with the same order_id overlap). | https://data.ai4work.eu/boxtype/F ^<https://ontology.ai4work.eu/msws#holdsBoxType>: A box type used by an order must be held by at least one drawer (drawer_box_mapping), or the order cannot be built.",
+  "occurredAt": "2026-10-06T13:53:12.714565170Z",
+  "source": {
+    "topic": "mfg.schedule.output",
+    "partition": 1,
+    "offset": 1
+  },
+  "artefacts": {
+    "ontologyVersion": "0.2.0-placeholder",
+    "mappingVersion": "0.2.0",
+    "shapesVersion": "0.4.0",
+    "pipelineVersion": "0.4.0-362edda"
+  },
+  "originalPayload": "{  \"operators\": 2,  \"boxes\": [ { \"box\": \"A\", \"size\": \"L\" }, { \"box\": \"B\", \"size\": \"M\" }, { \"box\": \"F\", \"size\": \"S\" } ],  \"drawers\": {    \"lower_level\": [ { \"drawer\": 1, \"size\": \"L\", \"enabled\": true }, { \"drawer\": 2, \"size\": \"L\", \"enabled\": true } ],    \"upper_level\": [ { \"drawer\": 3, \"size\": \"M\", \"enabled\": true }, { \"drawer\": 4, \"size\": \"S\", \"enabled\": true } ]  },  \"drawer_capacities\": [ { \"box\": \"A\", \"capacity\": 50 }, { \"box\": \"B\", \"capacity\": 60 }, { \"box\": \"F\", \"capacity\": 80 } ],  \"box_constructions_per_replenishment\": 10,  \"box_filling_durations\": [ { \"box\": \"A\", \"filling_duration\": 15 }, { \"box\": \"B\", \"filling_duration\": 12 }, { \"box\": \"F\", \"filling_duration\": 8 } ],  \"minimum_remaining_boxes\": 0,  \"orders\": {    \"date\": [\"2026-07-09\", \"2026-07-09\", \"2026-07-09\", \"2026-07-09\"],    \"order\": [15, 16, 17, 18], \"item\": [3684, 3685, 3690, 3701],    \"height\": [176, 120, 90, 60], \"width\": [150, 110, 80, 50], \"depth\": [250, 200, 120, 90],    \"box\": [\"A\", \"B\", \"F\", \"A\"]  },  \"operator_order_lists\": [    { \"operator\": 0, \"orders\": [ { \"id\": 15, \"box\": \"A\" }, { \"id\": 17, \"box\": \"F\" } ] },    { \"operator\": 1, \"orders\": [ { \"id\": 16, \"box\": \"B\" }, { \"id\": 18, \"box\": \"A\" } ] }  ],  \"is_solution_optimal\": true,  \"index_of_fragmentation\": 0.0,  \"drawer_box_mapping\": [ { \"drawer\": 1, \"box\": \"A\" }, { \"drawer\": 2, \"box\": \"B\" }, { \"drawer\": 3, \"box\": \"A\" } ],  \"replenishments\": [ { \"drawer\": 1, \"box\": \"A\", \"order_id\": 17 }, { \"drawer\": 3, \"box\": \"A\", \"order_id\": 17 } ],  \"box_constructions\": [1, 2, 3, 1],  \"solver\": { \"objective_value\": 1.0, \"best_objective_bound\": 1.0, \"user_time\": 2.5 }}",
+  "originalPayloadEncoding": "utf-8",
+  "mappedJsonLd": {
+    "@context": {
+      "d": "https://data.ai4work.eu/",
+      "msws": "https://ontology.ai4work.eu/msws#",
+      "sws": "https://ontology.ai4work.eu/sws#",
+      "xsd": "http://www.w3.org/2001/XMLSchema#"
+    },
+    "@graph": [
+      {
+        "@id": "d:boxtype/A",
+        "@type": "msws:PackagingBoxType",
+        "msws:hasBoxSize": "L"
+      },
+      {
+        "@id": "d:boxtype/B",
+        "@type": "msws:PackagingBoxType",
+        "msws:hasBoxSize": "M"
+      },
+      {
+        "@id": "d:boxtype/F",
+        "@type": "msws:PackagingBoxType",
+        "msws:hasBoxSize": "S"
+      },
+      {
+        "@id": "d:drawer/1",
+        "@type": "msws:Drawer",
+        "msws:hasDrawerID": {
+          "@type": "xsd:integer",
+          "@value": "1"
+        },
+        "msws:hasDrawerLevel": "lower",
+        "msws:hasDrawerSize": "L",
+        "msws:holdsBoxType": {
+          "@id": "d:boxtype/A"
+        },
+        "msws:isEnabled": {
+          "@type": "xsd:boolean",
+          "@value": "true"
+        }
+      },
+      {
+        "@id": "d:drawer/2",
+        "@type": "msws:Drawer",
+        "msws:hasDrawerID": {
+          "@type": "xsd:integer",
+          "@value": "2"
+        },
+        "msws:hasDrawerLevel": "lower",
+        "msws:hasDrawerSize": "L",
+        "msws:holdsBoxType": {
+          "@id": "d:boxtype/B"
+        },
+        "msws:isEnabled": {
+          "@type": "xsd:boolean",
+          "@value": "true"
+        }
+      },
+      {
+        "@id": "d:drawer/3",
+        "@type": "msws:Drawer",
+        "msws:hasDrawerID": {
+          "@type": "xsd:integer",
+          "@value": "3"
+        },
+        "msws:hasDrawerLevel": "upper",
+        "msws:hasDrawerSize": "M",
+        "msws:holdsBoxType": {
+          "@id": "d:boxtype/A"
+        },
+        "msws:isEnabled": {
+          "@type": "xsd:boolean",
+          "@value": "true"
+        }
+      },
+      {
+        "@id": "d:drawer/4",
+        "@type": "msws:Drawer",
+        "msws:hasDrawerID": {
+          "@type": "xsd:integer",
+          "@value": "4"
+        },
+        "msws:hasDrawerLevel": "upper",
+        "msws:hasDrawerSize": "S",
+        "msws:isEnabled": {
+          "@type": "xsd:boolean",
+          "@value": "true"
+        }
+      },
+      {
+        "@id": "d:fillingtask/15",
+        "@type": [
+          "msws:FillingTask",
+          "sws:Task"
+        ],
+        "msws:fillsOrder": {
+          "@id": "d:order/15"
+        },
+        "sws:assignedTo": {
+          "@id": "d:operator/0"
+        }
+      },
+      {
+        "@id": "d:fillingtask/16",
+        "@type": [
+          "msws:FillingTask",
+          "sws:Task"
+        ],
+        "msws:fillsOrder": {
+          "@id": "d:order/16"
+        },
+        "sws:assignedTo": {
+          "@id": "d:operator/1"
+        }
+      },
+      {
+        "@id": "d:fillingtask/17",
+        "@type": [
+          "msws:FillingTask",
+          "sws:Task"
+        ],
+        "msws:fillsOrder": {
+          "@id": "d:order/17"
+        },
+        "msws:waitsForTask": [
+          {
+            "@id": "d:replenishtask/17/drawer-1"
+          },
+          {
+            "@id": "d:replenishtask/17/drawer-3"
+          }
+        ],
+        "sws:assignedTo": {
+          "@id": "d:operator/0"
+        }
+      },
+      {
+        "@id": "d:fillingtask/18",
+        "@type": [
+          "msws:FillingTask",
+          "sws:Task"
+        ],
+        "msws:fillsOrder": {
+          "@id": "d:order/18"
+        },
+        "sws:assignedTo": {
+          "@id": "d:operator/1"
+        }
+      },
+      {
+        "@id": "d:operator/0",
+        "@type": [
+          "msws:FillOperator",
+          "sws:HumanActor"
+        ]
+      },
+      {
+        "@id": "d:operator/1",
+        "@type": [
+          "msws:FillOperator",
+          "sws:HumanActor"
+        ]
+      },
+      {
+        "@id": "d:order/15",
+        "@type": "msws:PackagingOrder",
+        "msws:hasOrderID": {
+          "@type": "xsd:integer",
+          "@value": "15"
+        },
+        "msws:hasPackagingBox": {
+          "@id": "d:boxtype/A"
+        }
+      },
+      {
+        "@id": "d:order/16",
+        "@type": "msws:PackagingOrder",
+        "msws:hasOrderID": {
+          "@type": "xsd:integer",
+          "@value": "16"
+        },
+        "msws:hasPackagingBox": {
+          "@id": "d:boxtype/B"
+        }
+      },
+      {
+        "@id": "d:order/17",
+        "@type": "msws:PackagingOrder",
+        "msws:hasOrderID": {
+          "@type": "xsd:integer",
+          "@value": "17"
+        },
+        "msws:hasPackagingBox": {
+          "@id": "d:boxtype/F"
+        }
+      },
+      {
+        "@id": "d:order/18",
+        "@type": "msws:PackagingOrder",
+        "msws:hasOrderID": {
+          "@type": "xsd:integer",
+          "@value": "18"
+        },
+        "msws:hasPackagingBox": {
+          "@id": "d:boxtype/A"
+        }
+      },
+      {
+        "@id": "d:replenishtask/17/drawer-1",
+        "@type": [
+          "msws:ReplenishTask",
+          "sws:Task"
+        ],
+        "msws:hasDrawerID": {
+          "@type": "xsd:integer",
+          "@value": "1"
+        },
+        "msws:replenishWith": {
+          "@id": "d:boxtype/A"
+        },
+        "msws:replenishesDrawer": {
+          "@id": "d:drawer/1"
+        }
+      },
+      {
+        "@id": "d:replenishtask/17/drawer-3",
+        "@type": [
+          "msws:ReplenishTask",
+          "sws:Task"
+        ],
+        "msws:hasDrawerID": {
+          "@type": "xsd:integer",
+          "@value": "3"
+        },
+        "msws:replenishWith": {
+          "@id": "d:boxtype/A"
+        },
+        "msws:replenishesDrawer": {
+          "@id": "d:drawer/3"
+        }
+      }
+    ]
+  },
+  "validationReport": "PREFIX msws: <https://ontology.ai4work.eu/msws#>\nPREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX sh:   <http://www.w3.org/ns/shacl#>\nPREFIX shp:  <https://ontology.ai4work.eu/shapes/msws#>\nPREFIX sws:  <https://ontology.ai4work.eu/sws#>\nPREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>\n\n[ rdf:type     sh:ValidationReport;\n  sh:conforms  false;\n  sh:result    [ rdf:type                      sh:ValidationResult;\n                 sh:focusNode                  <https://data.ai4work.eu/drawer/4>;\n                 sh:resultMessage              \"An enabled drawer must be assigned a box type (every enabled drawer needs an entry in drawer_box_mapping).\";\n                 sh:resultSeverity             sh:Violation;\n                 sh:sourceConstraintComponent  sh:OrConstraintComponent;\n                 sh:sourceShape                shp:EnabledDrawerShape;\n                 sh:value                      <https://data.ai4work.eu/drawer/4>\n               ];\n  sh:result    [ rdf:type                      sh:ValidationResult;\n                 sh:focusNode                  <https://data.ai4work.eu/fillingtask/17>;\n                 sh:resultMessage              \"At most one replenishment can start at an order (replenishments with the same order_id overlap).\";\n                 sh:resultPath                 msws:waitsForTask;\n                 sh:resultSeverity             sh:Violation;\n                 sh:sourceConstraintComponent  sh:MaxCountConstraintComponent;\n                 sh:sourceShape                [] \n               ];\n  sh:result    [ rdf:type                      sh:ValidationResult;\n                 sh:focusNode                  <https://data.ai4work.eu/boxtype/F>;\n                 sh:resultMessage              \"A box type used by an order must be held by at least one drawer (drawer_box_mapping), or the order cannot be built.\";\n                 sh:resultPath                 [ sh:inversePath\n                                   msws:holdsBoxType ];\n                 sh:resultSeverity             sh:Violation;\n                 sh:sourceConstraintComponent  sh:MinCountConstraintComponent;\n                 sh:sourceShape                [] \n               ];\n  sh:result    [ rdf:type                      sh:ValidationResult;\n                 sh:focusNode                  <https://data.ai4work.eu/drawer/3>;\n                 sh:resultMessage              \"The box type assigned to a drawer must fit it: its size must not exceed the drawer's (S < M < L; drawer_box_mapping).\";\n                 sh:resultSeverity             sh:Violation;\n                 sh:sourceConstraintComponent  sh:OrConstraintComponent;\n                 sh:sourceShape                shp:BoxFitsDrawerShape;\n                 sh:value                      <https://data.ai4work.eu/drawer/3>\n               ]\n] .\n",
+  "validationReportFormat": "text/turtle"
+}
