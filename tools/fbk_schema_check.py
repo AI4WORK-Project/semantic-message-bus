@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 """Validate every fixture JSON against FBK's solution schema (used by check-fbk-contract.sh)."""
 import glob
 import json

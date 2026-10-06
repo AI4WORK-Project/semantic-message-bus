@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # P2 benchmark runner (spec SEM-01 §8.1, §10): mapping/validation/
 # serialization throughput and latency percentiles against the real
 # manufacturing mapping and shapes. Not a JUnit test — an on-demand tool.

@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+ * SPDX-License-Identifier: MIT
+ */
 package eu.ai4work.semantic.model;
 
 import static org.assertj.core.api.Assertions.assertThat;

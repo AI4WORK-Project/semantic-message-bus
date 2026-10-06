@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # =====================================================================
 # Golden expected output for valid-schedule.json — a small solution in
 # the shape of FBK's manufacturing-scheduler contract (POST /schedule

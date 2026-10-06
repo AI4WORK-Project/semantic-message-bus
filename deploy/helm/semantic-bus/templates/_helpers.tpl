@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+*/}}
 {{- define "semantic-bus.fullname" -}}
 {{- .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- end -}}

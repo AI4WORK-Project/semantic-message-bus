@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Secured-broker phase (E2E-S1…S3)
 
 Test-only credentials for the local E2E broker's SASL_PLAINTEXT listener

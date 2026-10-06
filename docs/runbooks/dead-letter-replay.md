@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Runbook: investigating and replaying a dead-lettered message
 
 Ownership of this loop is Q9 (spec §8.3) — assign before pilot use. The

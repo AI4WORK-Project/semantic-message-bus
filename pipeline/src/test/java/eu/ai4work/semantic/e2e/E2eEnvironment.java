@@ -1,3 +1,7 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+ * SPDX-License-Identifier: MIT
+ */
 package eu.ai4work.semantic.e2e;
 
 import java.util.Arrays;

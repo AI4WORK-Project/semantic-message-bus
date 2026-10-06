@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+#
+# Licence information for files that cannot carry a comment header
+# (REUSE specification 3.3, https://reuse.software). Every other file
+# carries its own SPDX header.
+version = 1
+
+[[annotations]]
+path = ["**/*.json", "**/*.jsonld"]
+SPDX-FileCopyrightText = "2026 Unparallel Innovation, Lda."
+SPDX-License-Identifier = "MIT"

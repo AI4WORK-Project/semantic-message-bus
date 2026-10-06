@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Multi-stage build: compile with Maven, run on a minimal JRE.
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Defaults for the AI4Work semantic bus pipeline (spec SEM-01 §7).
 # These are dev/staging-safe defaults. For a production cluster, layer
 # values-production.yaml on top (helm install ... -f values.yaml -f values-production.yaml)

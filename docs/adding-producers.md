@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Adding a producer
 
 For a team that owns a Kafka topic and wants it semantically enriched — not

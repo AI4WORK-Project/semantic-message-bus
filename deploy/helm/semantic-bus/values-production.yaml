@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Example production overlay. Layer on top of values.yaml:
 #
 #   helm install semantic-bus deploy/helm/semantic-bus \

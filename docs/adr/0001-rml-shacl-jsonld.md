@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # ADR 0001: RML/CARML + SHACL/Jena + JSON-LD as the mapping/validation stack
 
 **Status:** Accepted (reflects spec SEM-01 decisions S3, S4, S6, consolidated here for the implementation).

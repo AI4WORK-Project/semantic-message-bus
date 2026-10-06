@@ -1,3 +1,7 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+*/}}
 {{- if .Values.prometheusRule.enabled }}
 {{- $name := include "semantic-bus.fullname" . }}
 {{- $job := printf "job=%q" $name }}

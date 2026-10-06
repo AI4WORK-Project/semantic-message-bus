@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # AI4Work Semantic Bus
 
 Implementation of **SEM-01 — Semantic Enhancement of the AI4Work Kafka
@@ -176,3 +180,10 @@ The full decisions log is spec §3 (S1–S15); the ones most visible in the code
 - **Versioned redeployment, not hot reload (S10):** `ArtefactManifest` is
   loaded once at startup; there is no code path that re-reads an artefact
   while the process runs.
+
+## Licence
+
+MIT — Copyright (c) 2026 Unparallel Innovation, Lda. See [LICENSE](LICENSE).
+Every file carries an SPDX header; JSON files, which cannot hold comments,
+are covered by [REUSE.toml](REUSE.toml). The SEM-01 specification in
+`docs/` is the project's document and is not covered by this licence.

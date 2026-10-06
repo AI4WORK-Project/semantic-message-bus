@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Compile every YARRRML mapping under artefacts/mappings to RML Turtle.
 #
 # YARRRML is the human-authored source (S3); the compiled RML is what the
@@ -18,7 +20,12 @@ while IFS= read -r -d '' src; do
   docker run --rm -v "$ROOT/artefacts":/a -w /a node:22-alpine \
     npx -y "@rmlio/yarrrml-parser@${PARSER_VERSION}" -i "$rel" -o "/tmp/out.ttl" >/dev/null 2>&1
   docker run --rm -v "$ROOT/artefacts":/a -w /a node:22-alpine \
-    sh -c "npx -y @rmlio/yarrrml-parser@${PARSER_VERSION} -i '$rel' -o /tmp/out.ttl >/dev/null 2>&1; cat /tmp/out.ttl" > "$out.new"
+    sh -c "npx -y @rmlio/yarrrml-parser@${PARSER_VERSION} -i '$rel' -o /tmp/out.ttl >/dev/null 2>&1; cat /tmp/out.ttl" > "$out.body"
+  # The generated file carries the same licence header as its YARRRML source.
+  { printf '# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.\n# SPDX-License-Identifier: MIT\n'
+    printf '# Generated from %s by tools/compile-mappings.sh; do not edit.\n' "$(basename "$src")"
+    cat "$out.body"; } > "$out.new"
+  rm -f "$out.body"
 
   if [[ "$MODE" == "--check" ]]; then
     if ! diff -q "$out" "$out.new" >/dev/null 2>&1; then

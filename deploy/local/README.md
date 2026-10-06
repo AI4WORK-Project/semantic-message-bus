@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Local deployment (Docker Desktop Kubernetes)
 
 Runs the pipeline with the production Helm chart against a single-node Kafka

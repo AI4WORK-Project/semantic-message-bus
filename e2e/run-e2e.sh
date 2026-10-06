@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # =====================================================================
 # End-to-end test of the AI4Work semantic bus against a real Kafka broker.
 # Test plan and scenario catalogue: docs/testing/E2E-TEST-PLAN.md

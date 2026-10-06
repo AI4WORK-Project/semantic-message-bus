@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Specification conformance — SEM-01 v1.0
 
 Requirement-by-requirement status of this implementation against

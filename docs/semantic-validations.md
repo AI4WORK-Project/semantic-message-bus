@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Defining semantic validations
 
 A deeper reference on SHACL shapes than [GUIDE.md §3.1](GUIDE.md#31-adding-or-tightening-a-shacl-constraint)

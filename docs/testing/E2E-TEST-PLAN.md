@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # End-to-end test plan
 
 How to prove, against a real Kafka broker, that the semantic bus does what

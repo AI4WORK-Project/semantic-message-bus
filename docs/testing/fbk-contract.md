@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # FBK contract check
 
 Checks that the manufacturing route maps what FBK's scheduler **really**

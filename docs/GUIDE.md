@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Operator & extension guide
 
 Practical, task-oriented guide to the AI4Work semantic bus: how to **run**

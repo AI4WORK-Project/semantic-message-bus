@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # ADR 0002: Route-independent output contract and deploy-time artefact consistency
 
 **Status:** Accepted, 2026-09-23 (spec-conformance review, findings R4–R6).

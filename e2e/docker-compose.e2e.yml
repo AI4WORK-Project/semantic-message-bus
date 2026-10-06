@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # End-to-end test stack (docs/testing/E2E-TEST-PLAN.md). Driven by
 # e2e/run-e2e.sh — not meant to be brought up by hand, although
 # `./e2e/run-e2e.sh --keep` leaves it running for exploration.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Local cluster overlay (Docker Desktop Kubernetes): layer on values.yaml.
 # The image is built locally and used from the node's Docker engine, never pulled.
 #   docker build --build-arg PIPELINE_VERSION=<tag> -t ai4work/semantic-bus-pipeline:<tag> .

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 name: Release
 
 # Publishes the runtime image on every version tag (vX.Y.Z), after the

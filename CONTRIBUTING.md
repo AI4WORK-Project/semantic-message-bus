@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Contributing
 
 This is a two-partner repository (TTS, UNP — spec SEM-01 §5.1) implementing

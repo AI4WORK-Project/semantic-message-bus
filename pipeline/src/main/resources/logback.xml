@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
+  SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+  SPDX-License-Identifier: MIT
+-->
+<!--
   Structured JSON logs to the platform's observability layer (spec SEM-01 §7).
 -->
 <configuration>

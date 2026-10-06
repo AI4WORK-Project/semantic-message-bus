@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Versions of the semantic artefacts in this tree.  A pipeline release
 # pins exactly one of these (S10); the values below travel with every
 # record the pipeline produces (S11, §4.3 headers) and are reported on

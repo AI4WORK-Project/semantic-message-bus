@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 """Turn the functional suite's surefire XML into e2e result rows.
 
 Usage: parse-results.py <report-dir> <path/to/EndToEndIT.java>

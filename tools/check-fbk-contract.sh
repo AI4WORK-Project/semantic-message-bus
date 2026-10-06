@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Checks the manufacturing route against the scheduler's *real* contract
 # (FBK AI4WORK-Project/manufacturing-scheduler), at a pinned commit:
 #

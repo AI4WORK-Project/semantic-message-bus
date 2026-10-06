@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # =====================================================================
 # SHACL shapes — FBK manufacturing-scheduler solution mapped to MSWS.
 # Spec: SEM-01 §4.1 stage 3, S9, Q4 (v1 scope: cardinality, datatype,

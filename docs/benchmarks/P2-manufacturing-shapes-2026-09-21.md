@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # P2 benchmark — manufacturing mapping and shapes
 
 **Date:** 2026-09-21

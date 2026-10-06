@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
 # Local dev/demo stack: a single-node Kafka broker, topic provisioning, and
 # the semantic bus pipeline, pre-wired for the manufacturing case (spec SEM-01
 # Annex A, S15).

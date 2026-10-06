@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Open questions — decision register and plan
 
 Status of every open question in SEM-01 §12 (Q1–Q17), plus the questions the

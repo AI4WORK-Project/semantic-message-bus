@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
 # Optional knowledge-graph sink (P4)
 
 Not implemented in this repository — P4 is triggered on demand (S5, Q13)
