@@ -1,0 +1,370 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semantic Bus Demo</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #1d2433; --muted: #5b6475; --line: #dde1e8;
+    --accent: #2f5bd3; --accent-ink: #ffffff;
+    --ok: #157f3b; --ok-bg: #e5f5ea; --bad: #b42318; --bad-bg: #fdeceb; --wait: #6b7280; --wait-bg: #eef0f3;
+    --code-bg: #f7f8fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151c; --panel: #1b2029; --ink: #e8ebf1; --muted: #9aa3b5; --line: #2c3340;
+      --accent: #6d8ff0; --accent-ink: #0d1220;
+      --ok: #4cc177; --ok-bg: #16301f; --bad: #f0786c; --bad-bg: #3a1b19; --wait: #9aa3b5; --wait-bg: #232a35;
+      --code-bg: #151a22;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+           padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 22px; font-weight: 650; }
+  header h1 small { font-weight: 400; color: var(--muted); font-size: 16px; margin-left: 8px; }
+  .status { display: flex; gap: 18px; color: var(--muted); font-size: 15px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--wait); margin-right: 6px; }
+  .dot.up { background: var(--ok); } .dot.down { background: var(--bad); }
+  main { display: grid; grid-template-columns: minmax(380px, 5fr) 7fr; gap: 20px; padding: 20px 24px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  h2 { margin: 0 0 12px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .step { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; font-weight: 600; }
+  .step:first-of-type { margin-top: 0; }
+  .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+         background: var(--accent); color: var(--accent-ink); font-size: 14px; flex: none; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--ink); padding: 8px 14px; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+                   font-weight: 600; padding: 12px 18px; width: 100%; font-size: 18px; }
+  button:disabled { opacity: .55; cursor: progress; }
+  button:hover:not(:disabled) { filter: brightness(1.06); }
+  textarea { width: 100%; height: 300px; resize: vertical; border: 1px solid var(--line); border-radius: 8px;
+             background: var(--code-bg); color: var(--ink); padding: 10px;
+             font: 13.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .syntax { font-size: 14px; color: var(--muted); margin-right: auto; }
+  .syntax.bad { color: var(--bad); }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 15px; }
+  details ul { margin: 8px 0 0; padding-left: 20px; font-size: 15px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+        overflow: auto; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; max-height: 320px;
+        white-space: pre-wrap; word-break: break-all; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .presets button { font-size: 15px; }
+
+  .card { border-radius: 10px; padding: 22px 24px; min-height: 360px; border: 2px solid var(--line); }
+  .card.waiting { background: var(--wait-bg); border-color: var(--wait); }
+  .card.published { background: var(--ok-bg); border-color: var(--ok); }
+  .card.quarantined { background: var(--bad-bg); border-color: var(--bad); }
+  .verdict { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 700; margin-bottom: 6px; }
+  .published .verdict { color: var(--ok); } .quarantined .verdict { color: var(--bad); }
+  .waiting .verdict { color: var(--wait); }
+  .icon { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 24px; flex: none; }
+  .published .icon { background: var(--ok); } .quarantined .icon { background: var(--bad); }
+  .waiting .icon { background: var(--wait); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .sub { color: var(--muted); margin-bottom: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile b { display: block; font-size: 30px; line-height: 1.1; }
+  .tile span { color: var(--muted); font-size: 14px; }
+  .facts, .violations { list-style: none; margin: 0; padding: 0; }
+  .facts li { padding: 7px 0; border-top: 1px solid var(--line); }
+  .violations li { padding: 10px 0; border-top: 1px solid var(--line); }
+  .violations b { display: block; }
+  .origin { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line);
+            color: var(--muted); vertical-align: middle; }
+  .origin.external { border-color: var(--accent); color: var(--accent); }
+
+  footer { margin: 0 24px 24px; }
+  .counters { display: flex; gap: 22px; color: var(--muted); font-size: 15px; margin-bottom: 8px; }
+  .counters b { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td, th { text-align: left; padding: 7px 10px; border-top: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+  tbody tr { cursor: pointer; } tbody tr:hover { background: var(--code-bg); }
+  tr.selected { background: var(--code-bg); }
+  .badge { font-weight: 600; } .badge.published { color: var(--ok); } .badge.quarantined { color: var(--bad); }
+  .badge.waiting { color: var(--wait); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI4Work Semantic Bus <small>live demo</small></h1>
+  <div class="status">
+    <span><span class="dot" id="dot-pipeline"></span>Semantic bus</span>
+    <span><span class="dot" id="dot-planner"></span>Human-aware Task Planning</span>
+    <span><span class="dot" id="dot-stream"></span>Live updates</span>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>Send</h2>
+    <div class="step"><span class="num">1</span>Plan a schedule</div>
+    <button class="primary" id="plan">Plan with Human-aware Task Planning</button>
+
+    <div class="step"><span class="num">2</span>Edit and send</div>
+    <textarea id="editor" spellcheck="false" placeholder="Plan a schedule, or load one below…"></textarea>
+    <div class="row">
+      <span class="syntax" id="syntax"></span>
+      <button id="reset" title="Restore the schedule as it was planned or loaded">Reset</button>
+      <button id="send"><b>Send</b></button>
+    </div>
+    <details id="hints-box">
+      <summary>Ideas to break it</summary>
+      <ul id="hints"><li>Plan or load a schedule first.</li></ul>
+    </details>
+    <details>
+      <summary>Send from a terminal</summary>
+      <p style="font-size:15px;margin:8px 0 4px">From the repository root — Kafka's own producer, not this page:</p>
+      <pre id="terminal">tr -d '\n' &lt; artefacts/tests/manufacturing/valid-schedule.json | \
+  kubectl --context docker-desktop -n sembus exec -i kafka-0 -- \
+  /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic mfg.schedule.output</pre>
+    </details>
+    <details>
+      <summary>Ready-made messages</summary>
+      <div class="presets" id="presets"></div>
+    </details>
+  </section>
+
+  <section>
+    <h2>What the semantic bus did</h2>
+    <div class="card waiting" id="card">
+      <div class="verdict"><span class="icon">…</span><span>Ready</span></div>
+      <div class="sub">Plan a schedule or send a message to see it go through the semantic bus.</div>
+    </div>
+    <details id="tech">
+      <summary>Technical details</summary>
+      <div id="tech-body"></div>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <section>
+    <div class="counters">
+      <span>Sent <b id="c-sent">0</b></span>
+      <span>Published <b id="c-pub">0</b></span>
+      <span>Quarantined <b id="c-bad">0</b></span>
+    </div>
+    <table>
+      <thead><tr><th>Time</th><th>From</th><th>Message</th><th>Outcome</th></tr></thead>
+      <tbody id="timeline"><tr><td colspan="4" style="color:var(--muted)">Nothing yet.</td></tr></tbody>
+    </table>
+  </section>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const messages = new Map();   // key -> {input, outcome}
+let current = null;           // key shown in the card
+let waitTimer = null;
+let original = "";            // what Reset restores
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const STAGE = { validation: "validation (SHACL shapes)", mapping: "mapping (not a readable schedule)" };
+
+function describeInput(payload) {
+  try {
+    const s = JSON.parse(payload);
+    const orders = (s.operator_order_lists || []).reduce((n, o) => n + (o.orders || []).length, 0);
+    return orders ? `Schedule, ${orders} orders` : "JSON message";
+  } catch { return "Not JSON"; }
+}
+
+// ---------------------------------------------------------------- card
+function render(key) {
+  const m = messages.get(key) || {};
+  const card = $("card"), out = m.outcome, inp = m.input;
+  const origin = inp ? `<span class="origin ${inp.origin}">${inp.origin === "external" ? "external message" : "sent from this page"}</span>` : "";
+  if (!out) {
+    card.className = "card waiting";
+    card.innerHTML = `<div class="verdict"><span class="icon">…</span><span>Waiting for the semantic bus</span></div>
+      <div class="sub">Sent to <code>mfg.schedule.output</code> ${origin}</div>`;
+  } else if (out.outcome === "published") {
+    const c = out.summary.counts;
+    card.className = "card published";
+    card.innerHTML = `<div class="verdict"><span class="icon">✓</span><span>Published</span></div>
+      <div class="sub">Valid: mapped to the ontology and published as linked data on
+        <code>mfg.schedule.output.semantic</code> ${origin}</div>
+      <div class="tiles">
+        <div class="tile"><b>${c.orders}</b><span>orders</span></div>
+        <div class="tile"><b>${c.operators}</b><span>operators</span></div>
+        <div class="tile"><b>${c.drawers_in_use}</b><span>drawers in use</span></div>
+        <div class="tile"><b>${c.replenishments}</b><span>replenishments</span></div>
+      </div>
+      <ul class="facts">${out.summary.facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`;
+  } else {
+    card.className = "card quarantined";
+    const n = out.violations.length;
+    card.innerHTML = `<div class="verdict"><span class="icon">✕</span><span>Quarantined</span></div>
+      <div class="sub">Rejected at ${esc(STAGE[out.stage] || out.stage)}: ${n} problem${n === 1 ? "" : "s"} found.
+        Sent to <code>semantic.dead-letter</code> with the original message kept intact ${origin}</div>
+      <ul class="violations">${out.violations.map((v) => `<li><b>${esc(v.entity)}</b>${esc(v.message)}</li>`).join("")}</ul>`;
+  }
+  renderTech(m);
+  renderTimeline();
+}
+
+function renderTech(m) {
+  const parts = [];
+  if (m.input) parts.push(["Message sent", pretty(m.input.payload)]);
+  if (m.outcome) {
+    parts.push(["Headers (ai4work.*)", JSON.stringify(m.outcome.details.headers, null, 2)]);
+    if (m.outcome.details.jsonld) parts.push(["JSON-LD published", pretty(m.outcome.details.jsonld)]);
+    if (m.outcome.details.report) parts.push(["SHACL validation report", m.outcome.details.report]);
+    else if (m.outcome.details.reason) parts.push(["Failure reason", m.outcome.details.reason]);
+  }
+  const where = current ? `<p style="font-size:15px;color:var(--muted)">Source position: partition ${current.split("-")[0]}, offset ${current.split("-")[1]}</p>` : "";
+  $("tech-body").innerHTML = where + parts.map(([t, body]) => `<p style="margin:12px 0 4px;font-weight:600">${t}</p><pre>${esc(body)}</pre>`).join("");
+}
+
+function pretty(text) { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; } }
+
+function show(key) {
+  current = key;
+  clearTimeout(waitTimer);
+  render(key);
+  if (!(messages.get(key) || {}).outcome) {
+    waitTimer = setTimeout(() => {
+      if (current === key && !(messages.get(key) || {}).outcome) {
+        $("card").innerHTML = `<div class="verdict"><span class="icon">?</span><span>No result yet</span></div>
+          <div class="sub">Nothing came back within 15 seconds — is the semantic bus running? A late result will still appear here.</div>`;
+      }
+    }, 15000);
+  }
+}
+
+function fail(text) {
+  clearTimeout(waitTimer);
+  const card = $("card");
+  card.className = "card quarantined";
+  card.innerHTML = `<div class="verdict"><span class="icon">!</span><span>${esc(text.title)}</span></div><div class="sub">${esc(text.detail)}</div>`;
+}
+
+// ---------------------------------------------------------------- timeline
+function renderTimeline() {
+  const rows = [...messages.entries()].reverse().slice(0, 8);
+  let pub = 0, bad = 0;
+  for (const [, m] of messages) { if (m.outcome?.outcome === "published") pub++; if (m.outcome?.outcome === "quarantined") bad++; }
+  $("c-sent").textContent = [...messages.values()].filter((m) => m.input).length;
+  $("c-pub").textContent = pub; $("c-bad").textContent = bad;
+  if (!rows.length) return;
+  $("timeline").innerHTML = rows.map(([key, m]) => {
+    const t = m.input ? new Date(m.input.ts * 1000).toLocaleTimeString() : "";
+    const o = m.outcome ? m.outcome.outcome : "waiting";
+    const label = { published: "✓ Published", quarantined: "✕ Quarantined", waiting: "… waiting" }[o];
+    return `<tr data-key="${key}" class="${key === current ? "selected" : ""}">
+      <td>${t}</td>
+      <td>${m.input ? `<span class="origin ${m.input.origin}">${m.input.origin === "external" ? "external" : "this page"}</span>` : ""}</td>
+      <td>${m.input ? esc(describeInput(m.input.payload)) : ""}</td>
+      <td class="badge ${o}">${label}</td></tr>`;
+  }).join("");
+}
+$("timeline").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-key]"); if (tr) show(tr.dataset.key); });
+
+// ---------------------------------------------------------------- events
+function connect() {
+  const source = new EventSource("/api/events");
+  source.onopen = () => $("dot-stream").className = "dot up";
+  source.onerror = () => $("dot-stream").className = "dot down";   // EventSource reconnects by itself
+  source.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    const m = messages.get(ev.key) || {};
+    m[ev.type === "input" ? "input" : "outcome"] = ev;
+    messages.set(ev.key, m);
+    if (ev.type === "input" && ev.origin === "external" && Date.now() / 1000 - ev.ts < 30) show(ev.key);
+    else if (ev.key === current) render(ev.key);
+    else renderTimeline();
+  };
+}
+
+// ---------------------------------------------------------------- sending
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", body });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+function sentAs(result, payload) {
+  const m = messages.get(result.key) || {};
+  if (!m.input) m.input = { type: "input", key: result.key, origin: "demo", payload, ts: Date.now() / 1000 };
+  messages.set(result.key, m);
+  show(result.key);
+}
+
+function load(text) { $("editor").value = text; original = text; editorChanged(); }
+
+$("plan").onclick = async () => {
+  const b = $("plan"); b.disabled = true; b.textContent = "Planning…";
+  try {
+    const r = await post("/api/plan");
+    load(r.payload);
+    sentAs(r, r.payload);
+  } catch (e) {
+    fail({ title: "Planning failed", detail: `${e.message} — use “Ready-made messages → Pre-planned schedule” instead.` });
+  } finally { b.disabled = false; b.textContent = "Plan with Human-aware Task Planning"; }
+};
+
+$("send").onclick = async () => {
+  const text = $("editor").value;
+  if (!text.trim()) return;
+  try { sentAs(await post("/api/send", text), text); }
+  catch (e) { fail({ title: "Not sent", detail: e.message }); }
+};
+
+$("reset").onclick = () => { $("editor").value = original; editorChanged(); };
+
+let hintTimer = null;
+function editorChanged() {
+  const text = $("editor").value, el = $("syntax");
+  if (!text.trim()) { el.textContent = ""; }
+  else try { JSON.parse(text); el.textContent = "✓ Valid JSON"; el.className = "syntax"; }
+  catch { el.textContent = "✕ Not valid JSON — it will be quarantined"; el.className = "syntax bad"; }
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(async () => {
+    const hints = await post("/api/hints", text).catch(() => []);
+    $("hints").innerHTML = hints.length ? hints.map((h) => `<li>${esc(h)}</li>`).join("") : "<li>Plan or load a schedule first.</li>";
+  }, 300);
+}
+$("editor").addEventListener("input", editorChanged);
+
+async function presets() {
+  const list = await fetch("/api/presets").then((r) => r.json());
+  $("presets").innerHTML = "";
+  for (const p of list) {
+    const b = document.createElement("button");
+    b.textContent = p.label; b.title = p.description + " — loads it into the editor and sends it";
+    b.onclick = async () => {
+      load(p.payload);
+      try { sentAs(await post("/api/send", p.payload), p.payload); }
+      catch (e) { fail({ title: "Not sent", detail: e.message }); }
+    };
+    $("presets").appendChild(b);
+  }
+}
+
+async function status() {
+  try {
+    const s = await fetch("/api/status").then((r) => r.json());
+    $("dot-pipeline").className = "dot " + (s.pipeline ? "up" : "down");
+    $("dot-planner").className = "dot " + (s.planner ? "up" : "down");
+  } catch { $("dot-pipeline").className = $("dot-planner").className = "dot down"; }
+}
+
+presets(); connect(); status(); setInterval(status, 5000);
+</script>
+</body>
+</html>
