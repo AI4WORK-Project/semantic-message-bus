@@ -1,0 +1,20 @@
+# Local cluster overlay (Docker Desktop Kubernetes): layer on values.yaml.
+# The image is built locally and used from the node's Docker engine, never pulled.
+#   docker build --build-arg PIPELINE_VERSION=<tag> -t ai4work/semantic-bus-pipeline:<tag> .
+#   helm upgrade --install semantic-bus deploy/helm/semantic-bus -n sembus \
+#     -f deploy/local/values-local.yaml --set image.tag=<tag>
+image:
+  pullPolicy: Never
+
+kafka:
+  bootstrapServers: "kafka:9092"
+  # Process what is already on the source topic when the pipeline first starts.
+  autoOffsetReset: "earliest"
+
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "1Gi"

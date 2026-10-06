@@ -1,0 +1,26 @@
+# Creates the topics artefacts/routing.yaml needs, with the retention the E2E
+# suite uses (semantic 7 days, dead-letter 30 days). Idempotent; re-apply after
+# deleting the Job to re-run it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: topics
+          image: apache/kafka:4.1.0
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              T="/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092"
+              $T --create --if-not-exists --topic mfg.schedule.output --partitions 3 --replication-factor 1
+              $T --create --if-not-exists --topic mfg.schedule.output.semantic --partitions 3 --replication-factor 1 \
+                 --config retention.ms=604800000
+              $T --create --if-not-exists --topic semantic.dead-letter --partitions 3 --replication-factor 1 \
+                 --config retention.ms=2592000000
+              $T --list
