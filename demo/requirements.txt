@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+fastapi==0.115.12
+uvicorn==0.34.2
+confluent-kafka==2.10.0
+rdflib==7.1.4
+httpx==0.28.1

@@ -10,3 +10,5 @@ target/
 e2e/reports/
 e2e/.work/
 __pycache__/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+-r requirements.txt
+pytest==8.3.5
