@@ -68,3 +68,19 @@ def test_break_hints_on_non_schedules_are_empty():
     assert break_hints("{}") == []
     assert break_hints("not json") == []
     assert break_hints("[1, 2]") == []
+
+
+def test_json_that_is_not_a_schedule_is_explained_plainly():
+    envelope = {"failureStage": "mapping",
+                "failureReason": "RML mapping fbk-solution.rml.ttl produced no statements for this record"}
+    assert violations(envelope) == [{"entity": "Message",
+                                     "message": "The message is JSON but not a schedule, so nothing in it could be "
+                                                "mapped to the ontology."}]
+
+
+def test_break_hints_survive_odd_but_valid_json():
+    odd = break_hints('{"drawers": [1, 2], "drawer_box_mapping": [{"box": "A"}], '
+                      '"operator_order_lists": [{"orders": [7]}, {"orders": ["x"]}]}')
+    assert isinstance(odd, list)
+    assert break_hints("null") == []
+    assert break_hints('{"drawers": {"lower_level": "x"}, "boxes": "y", "drawer_box_mapping": "z"}') == []

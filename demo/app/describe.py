@@ -49,6 +49,8 @@ def violations(envelope: dict) -> list[dict]:
 def _mapping_reason(reason: str) -> str:
     if "JsonParseException" in reason or "JsonEOFException" in reason:
         return "The message is not valid JSON, so it cannot be mapped to the ontology."
+    if "produced no statements" in reason:
+        return "The message is JSON but not a schedule, so nothing in it could be mapped to the ontology."
     first = reason.strip().splitlines()[0] if reason.strip() else "The message could not be mapped"
     return first if first.endswith(".") else first + "."
 
@@ -101,13 +103,17 @@ def _sort_key(iri: str):
 
 
 def break_hints(payload_text: str) -> list[str]:
-    """Edits the presenter can make to the schedule in the editor, each breaking one rule."""
+    """Edits the presenter can make to the schedule in the editor, each breaking one rule.
+
+    Never raises: the editor sends whatever the presenter has typed so far."""
     try:
         schedule = json.loads(payload_text)
-    except ValueError:
+        return _hints(schedule) if isinstance(schedule, dict) else []
+    except Exception:  # half-edited or unusual JSON: no hints rather than an error
         return []
-    if not isinstance(schedule, dict):
-        return []
+
+
+def _hints(schedule: dict) -> list[str]:
     hints = []
     mapping = [m for m in schedule.get("drawer_box_mapping", []) if isinstance(m, dict)]
     drawers = {d.get("drawer"): d for level in (schedule.get("drawers") or {}).values()

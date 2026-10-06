@@ -4,7 +4,6 @@
 import asyncio
 import json
 import os
-import queue
 from pathlib import Path
 
 import httpx
@@ -79,6 +78,19 @@ def create_app(*, bus, correlator: Correlator, planner_url: str, pipeline_url: s
     async def post_hints(request: Request):
         return break_hints((await request.body()).decode("utf-8", errors="replace"))
 
+    @app.get("/api/ready")
+    def get_ready():
+        # The console only shows what it has subscribed to: not ready before the
+        # consumer has its partitions, or the first message sent would be missed.
+        if not getattr(bus, "ready", True):
+            raise HTTPException(503, "waiting for Kafka partition assignment")
+        return {"ready": True}
+
+    @app.post("/api/clear")
+    def post_clear():
+        correlator.clear()
+        return {"cleared": True}
+
     @app.get("/api/status")
     async def get_status():
         async def up(url):
@@ -88,11 +100,12 @@ def create_app(*, bus, correlator: Correlator, planner_url: str, pipeline_url: s
                 return False
         pipeline, planner = await asyncio.gather(up(f"{pipeline_url}/readyz"),
                                                  up(f"{planner_url}/last_schedule_gantt"))
-        return {"pipeline": pipeline, "planner": planner}
+        return {"pipeline": pipeline, "planner": planner, "bus": bool(getattr(bus, "ready", True))}
 
     @app.get("/api/events")
     async def get_events(request: Request):
-        q = correlator.subscribe()
+        sink = _LoopSink(asyncio.get_running_loop())
+        correlator.subscribe(sink)
 
         async def stream():
             try:
@@ -102,17 +115,30 @@ def create_app(*, bus, correlator: Correlator, planner_url: str, pipeline_url: s
                             yield _sse(event)
                 while not await request.is_disconnected():
                     try:
-                        event = await asyncio.to_thread(q.get, True, 15)
-                        yield _sse(event)
-                    except queue.Empty:
+                        yield _sse(await asyncio.wait_for(sink.queue.get(), 15))
+                    except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
             finally:
-                correlator.unsubscribe(q)
+                correlator.unsubscribe(sink)
 
         return StreamingResponse(stream(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     return app
+
+
+class _LoopSink:
+    """Hands events from the Kafka thread to one page's asyncio queue, without a thread per page."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop):
+        self.loop, self.queue = loop, asyncio.Queue(maxsize=1000)
+
+    def put_nowait(self, event: dict):
+        self.loop.call_soon_threadsafe(self._put, event)
+
+    def _put(self, event: dict):
+        if not self.queue.full():
+            self.queue.put_nowait(event)
 
 
 def _sse(event: dict) -> str:

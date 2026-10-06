@@ -70,3 +70,13 @@ def test_every_event_reaches_every_subscriber():
     c.unsubscribe(a)
     c.on_input(0, 1, b"{}", 1.0)
     assert a.empty() and b.get_nowait()["key"] == "0-1"
+
+
+def test_clear_forgets_messages_and_tells_subscribers():
+    c = Correlator()
+    q = c.subscribe()
+    c.on_input(0, 0, b"{}", 1.0)
+    q.get_nowait()
+    c.clear()
+    assert c.recent() == []
+    assert q.get_nowait() == {"type": "clear"}

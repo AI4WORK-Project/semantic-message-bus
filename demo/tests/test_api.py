@@ -89,3 +89,23 @@ def test_hints_for_the_editor():
 def test_page_is_served():
     client, _ = app_with(no_planner)
     assert "Human-aware Task Planning" in client.get("/").text
+
+
+def test_readiness_waits_for_the_bus():
+    bus = FakeBus()
+    bus.ready = False
+    client, _ = app_with(no_planner, bus)
+    assert client.get("/api/ready").status_code == 503
+    bus.ready = True
+    assert client.get("/api/ready").status_code == 200
+
+
+def test_clear_empties_the_timeline():
+    client, _ = app_with(no_planner)
+    assert client.post("/api/clear").status_code == 200
+
+
+def test_hints_never_fail():
+    client, _ = app_with(no_planner)
+    response = client.post("/api/hints", content=b'{"drawers": [1], "drawer_box_mapping": [{"box": "A"}]}')
+    assert response.status_code == 200 and isinstance(response.json(), list)

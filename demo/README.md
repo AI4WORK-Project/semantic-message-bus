@@ -40,8 +40,9 @@ then <http://localhost:8088>.
    `kafka-0`, `semantic-bus-…`, `htp-planner-…`, `sembus-demo-…` all `Running`.
 2. Port-forward running; the three dots in the page header are green.
 3. `demo/smoke.sh` ends with `Demo smoke test passed`.
-4. Reload the page so the timeline starts with the smoke test's messages only, or
-   restart the console (`rollout restart deploy/sembus-demo`) for an empty one.
+4. The smoke test clears the console when it ends, so the page starts empty
+   (it also clears any page already open). To clear by hand:
+   `curl -X POST localhost:8088/api/clear`.
 
 ## The 2-minute script
 

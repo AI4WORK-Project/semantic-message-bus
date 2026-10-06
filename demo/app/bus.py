@@ -26,6 +26,12 @@ class Bus:
         self._correlator = correlator
         self._producer = Producer({"bootstrap.servers": bootstrap, "message.max.bytes": 1_000_000})
         self._stop = threading.Event()
+        self._assigned = threading.Event()
+
+    @property
+    def ready(self) -> bool:
+        """True once the consumer holds its partitions (only then is nothing missed)."""
+        return self._assigned.is_set()
 
     def send(self, data: bytes) -> tuple[int, int]:
         """Sends one record to the source topic and returns its (partition, offset)."""
@@ -58,7 +64,8 @@ class Bus:
             "auto.offset.reset": "latest",
             "enable.auto.commit": False,
         })
-        consumer.subscribe([SOURCE, SEMANTIC, DEAD_LETTER])
+        consumer.subscribe([SOURCE, SEMANTIC, DEAD_LETTER],
+                           on_assign=lambda c, partitions: partitions and self._assigned.set())
         try:
             while not self._stop.is_set():
                 msg = consumer.poll(1.0)

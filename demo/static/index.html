@@ -176,11 +176,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const STAGE = { validation: "validation (SHACL shapes)", mapping: "mapping (not a readable schedule)" };
 
 function describeInput(payload) {
-  try {
-    const s = JSON.parse(payload);
-    const orders = (s.operator_order_lists || []).reduce((n, o) => n + (o.orders || []).length, 0);
-    return orders ? `Schedule, ${orders} orders` : "JSON message";
-  } catch { return "Not JSON"; }
+  let s;
+  try { s = JSON.parse(payload); } catch { return "Not JSON"; }
+  const lists = s && Array.isArray(s.operator_order_lists) ? s.operator_order_lists : [];
+  const orders = lists.reduce((n, o) => n + (o && Array.isArray(o.orders) ? o.orders.length : 0), 0);
+  return orders ? `Schedule, ${orders} orders` : "JSON, not a schedule";
 }
 
 // ---------------------------------------------------------------- card
@@ -246,6 +246,15 @@ function show(key) {
   }
 }
 
+function resetCard() {
+  clearTimeout(waitTimer);
+  $("card").className = "card waiting";
+  $("card").innerHTML = `<div class="verdict"><span class="icon">…</span><span>Ready</span></div>
+    <div class="sub">Plan a schedule or send a message to see it go through the semantic bus.</div>`;
+  $("tech-body").innerHTML = "";
+  $("timeline").innerHTML = `<tr><td colspan="4" style="color:var(--muted)">Nothing yet.</td></tr>`;
+}
+
 function fail(text) {
   clearTimeout(waitTimer);
   const card = $("card");
@@ -277,10 +286,11 @@ $("timeline").addEventListener("click", (e) => { const tr = e.target.closest("tr
 // ---------------------------------------------------------------- events
 function connect() {
   const source = new EventSource("/api/events");
-  source.onopen = () => $("dot-stream").className = "dot up";
+  source.onopen = () => { $("dot-stream").className = "dot up"; status(); };
   source.onerror = () => $("dot-stream").className = "dot down";   // EventSource reconnects by itself
   source.onmessage = (e) => {
     const ev = JSON.parse(e.data);
+    if (ev.type === "clear") { messages.clear(); current = null; resetCard(); renderTimeline(); return; }
     const m = messages.get(ev.key) || {};
     m[ev.type === "input" ? "input" : "outcome"] = ev;
     messages.set(ev.key, m);
@@ -319,15 +329,17 @@ $("plan").onclick = async () => {
 };
 
 $("send").onclick = async () => {
-  const text = $("editor").value;
-  if (!text.trim()) return;
+  const text = $("editor").value, b = $("send");
+  if (!text.trim() || b.disabled) return;
+  b.disabled = true;   // a double click must not send twice
   try { sentAs(await post("/api/send", text), text); }
   catch (e) { fail({ title: "Not sent", detail: e.message }); }
+  finally { b.disabled = false; }
 };
 
 $("reset").onclick = () => { $("editor").value = original; editorChanged(); };
 
-let hintTimer = null;
+let hintTimer = null, hintSeq = 0;
 function editorChanged() {
   const text = $("editor").value, el = $("syntax");
   if (!text.trim()) { el.textContent = ""; }
@@ -335,7 +347,9 @@ function editorChanged() {
   catch { el.textContent = "✕ Not valid JSON — it will be quarantined"; el.className = "syntax bad"; }
   clearTimeout(hintTimer);
   hintTimer = setTimeout(async () => {
+    const seq = ++hintSeq;
     const hints = await post("/api/hints", text).catch(() => []);
+    if (seq !== hintSeq) return;   // a newer edit already asked
     $("hints").innerHTML = hints.length ? hints.map((h) => `<li>${esc(h)}</li>`).join("") : "<li>Plan or load a schedule first.</li>";
   }, 300);
 }
@@ -361,6 +375,7 @@ async function status() {
     const s = await fetch("/api/status").then((r) => r.json());
     $("dot-pipeline").className = "dot " + (s.pipeline ? "up" : "down");
     $("dot-planner").className = "dot " + (s.planner ? "up" : "down");
+    if (!s.bus) $("dot-stream").className = "dot down";
   } catch { $("dot-pipeline").className = $("dot-planner").className = "dot down"; }
 }
 

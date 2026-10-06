@@ -59,7 +59,7 @@ spec:
             - { name: PLANNER_URL, value: "http://htp-planner:5000" }
             - { name: SEMBUS_PIPELINE_URL, value: "http://semantic-bus:8080" }
           readinessProbe:
-            httpGet: { path: /api/presets, port: http }
+            httpGet: { path: /api/ready, port: http }   # 503 until the Kafka consumer has its partitions
             periodSeconds: 5
           resources:
             requests: { cpu: 100m, memory: 128Mi }

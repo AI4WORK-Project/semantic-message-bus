@@ -12,6 +12,7 @@ KUBECTL=(kubectl --context docker-desktop -n sembus)
 EVENTS="$(mktemp)"; trap 'kill "$SSE" 2>/dev/null || true; rm -f "$EVENTS"' EXIT
 failed=0
 
+for i in $(seq 1 30); do curl -sf "$URL/api/ready" >/dev/null && break; sleep 1; done
 curl -sN "$URL/api/events" > "$EVENTS" & SSE=$!; disown
 sleep 1
 
@@ -66,4 +67,5 @@ PY
 done
 if [[ -z "$key" ]]; then echo "  FAIL external message not shown"; failed=1; else outcome "$key" published external "external"; fi
 
+curl -sf -X POST "$URL/api/clear" >/dev/null   # the page starts the demo with an empty timeline
 [[ $failed -eq 0 ]] && echo "Demo smoke test passed" || { echo "Demo smoke test FAILED" >&2; exit 1; }

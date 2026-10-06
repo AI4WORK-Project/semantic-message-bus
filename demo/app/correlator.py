@@ -55,8 +55,18 @@ class Correlator:
         with self._lock:
             return [dict(entry) for entry in self._messages.values() if entry["input"] or entry["outcome"]]
 
-    def subscribe(self) -> queue.Queue:
-        q = queue.Queue(maxsize=1000)
+    def clear(self):
+        """Forget all messages (e.g. after the pre-demo smoke test); pages reset their timeline."""
+        with self._lock:
+            self._messages.clear()
+            self._sent.clear()
+            subscribers = list(self._subscribers)
+        for q in subscribers:
+            _offer(q, {"type": "clear"})
+
+    def subscribe(self, sink=None):
+        """Registers a sink (anything with put_nowait) for every event; a new queue if none."""
+        q = sink if sink is not None else queue.Queue(maxsize=1000)
         with self._lock:
             self._subscribers.append(q)
         return q
@@ -75,11 +85,15 @@ class Correlator:
                 self._messages.popitem(last=False)
             subscribers = list(self._subscribers)
         for q in subscribers:
-            try:
-                q.put_nowait(event)
-            except queue.Full:
-                pass  # a stalled browser tab must not block the bus
+            _offer(q, event)
         return event
+
+
+def _offer(q, event: dict):
+    try:
+        q.put_nowait(event)
+    except Exception:  # a full queue or a closed page must not block the bus
+        pass
 
 
 def _key(partition: int, offset: int) -> str:
