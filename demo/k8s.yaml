@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+# Demo console and Human-aware Task Planning (FBK manufacturing-scheduler), next
+# to the Kafka and pipeline of deploy/local/. Images are built locally (demo/README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: htp-planner
+  labels: { app.kubernetes.io/name: htp-planner }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: htp-planner }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: htp-planner }
+    spec:
+      containers:
+        - name: planner
+          image: htp-planner:f8b638d   # FBK manufacturing-scheduler @ f8b638d
+          imagePullPolicy: Never
+          ports: [{ name: http, containerPort: 5000 }]
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: htp-planner
+spec:
+  selector: { app.kubernetes.io/name: htp-planner }
+  ports: [{ name: http, port: 5000, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sembus-demo
+  labels: { app.kubernetes.io/name: sembus-demo }
+spec:
+  replicas: 1   # one instance: it keeps the recent messages in memory
+  selector:
+    matchLabels: { app.kubernetes.io/name: sembus-demo }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: sembus-demo }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: demo
+          image: sembus-demo:latest-local
+          imagePullPolicy: Never
+          ports: [{ name: http, containerPort: 8000 }]
+          env:
+            - { name: KAFKA_BOOTSTRAP, value: "kafka:9092" }
+            - { name: PLANNER_URL, value: "http://htp-planner:5000" }
+            - { name: SEMBUS_PIPELINE_URL, value: "http://semantic-bus:8080" }
+          readinessProbe:
+            httpGet: { path: /api/presets, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sembus-demo
+spec:
+  selector: { app.kubernetes.io/name: sembus-demo }
+  ports: [{ name: http, port: 80, targetPort: http }]
