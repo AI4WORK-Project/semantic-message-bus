@@ -10,6 +10,7 @@
 | **Status** | v1.0 — consolidated, implementation-ready baseline |
 | **Consolidates** | D4.2 chapter *"Data structuring and ontology for AI/robots/humans work sharing"* (TTS proposal) · *D4.2 Technical Analysis & Verification Report v2.0* · design decisions agreed during D4.8 preparation |
 | **Reflected in** | D4.8 §2.2.4 (Semantic Enrichment of the Messaging Infrastructure) |
+| **Naming note** (added 2026-12) | The component this spec calls the "FBK scheduler" is presented to partners as **Human-aware Task Planning** (FBK's `manufacturing-scheduler` repository). The spec's wording is kept as written. |
 | **Last updated** | 18 Sep 2026 |
 
 ---

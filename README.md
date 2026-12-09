@@ -65,8 +65,10 @@ artefacts/          Ontologies, RML mappings, SHACL shapes, routing registry (S1
   manifest.yaml      Pinned artefact versions for this release (S10)
   tests/manufacturing/  Sample payloads used by the pipeline's unit tests
 pipeline/            The Kafka Streams application (Java 21, Maven)
+demo/                Demo console: send schedules, watch them published or quarantined
 deploy/
   helm/semantic-bus/  Helm chart for Kubernetes deployment
+  local/               Single-broker Kafka and values for Docker Desktop Kubernetes
   kafka-connect/       Placeholder for the optional knowledge-graph sink (P4)
 docs/
   ARCHITECTURE.md     What is built: components, data flow, phase status
@@ -148,6 +150,17 @@ securing the Kafka connection (mTLS/SASL), sizing and spreading replicas,
 PodDisruptionBudget/NetworkPolicy/ServiceMonitor, and a safe rolling-upgrade
 procedure. `deploy/helm/semantic-bus/values-production.yaml` is the
 matching values overlay.
+
+**Locally:** [deploy/local/README.md](deploy/local/README.md) deploys the bus with its own
+Kafka on Docker Desktop's Kubernetes.
+
+## Demo console
+
+[demo/](demo/) is a small web page for showing the bus to people. Plan a schedule with
+FBK's **Human-aware Task Planning**, or edit one to break it, send it, and watch it come out
+published (JSON-LD, summarised in plain words) or quarantined (the violated rules, in plain
+words). It also shows messages sent from outside the console. The run sheet is in
+[demo/README.md](demo/README.md). It runs on Docker Desktop's Kubernetes.
 
 ## Onboarding a new source topic
 

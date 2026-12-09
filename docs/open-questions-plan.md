@@ -29,11 +29,11 @@ Legend: ✅ closed · 🟢 default in place, confirmation only · 🟡 partly an
 | Q4 | Shapes authorship and v1 coverage | 🟡 | TTS (author), UNP (review) | pilot |
 | Q5 | Header conventions | 🟢 | WP4 | pilot |
 | Q6 | Throughput / latency targets | 🔴 | Pilot owner (manufacturing) | pilot sizing |
-| Q7 | Retention | 🟢 | Cluster operator | topic creation |
-| Q8 | ACLs | 🟡 | Cluster operator + security (Keycloak) | shared-cluster deploy |
+| Q7 | Retention | ✅ implemented (2026-12-07) | Cluster operator | — |
+| Q8 | ACLs | 🟡 SCRAM + ACLs implemented; Keycloak open | Cluster operator + security (Keycloak) | shared-cluster deploy |
 | Q9 | Dead-letter replay ownership | 🔴 | Pilot owner + FBK + TTS | pilot |
 | Q10 | Repository and CI | ✅ (D4.8) | UNP/TTS | — |
-| Q11 | Deployment sizing | 🟡 | Cluster operator | shared-cluster deploy |
+| Q11 | Deployment sizing | 🟡 planned: 3 × 500m (see Ask 4) | Cluster operator | shared-cluster deploy |
 | Q12 | Avro / schema registry in use? | 🟡 | Producer teams | before any Avro work |
 | Q13 | Knowledge-graph trigger | 🔴 (tier 3) | Pilots | later |
 | Q14 | Binary RDF (Jelly) | 🟡 (tier 3) | UNP | after F5 profiling |
@@ -128,6 +128,10 @@ the pinned commit.
    hand, and an envelope may point back at the source offset when the original
    was too large to embed — F11). Proposal: accept, with the dead-letter
    retention ≥ the replay SLA from Q9.
+   **Implemented (2026-12-07):**
+   - `mfg.schedule.output.semantic` keeps 7 days and `semantic.dead-letter` 30 days.
+   - `mfg.schedule.output` uses the broker default of 168 h (7 days).
+   - The link to the Q9 replay SLA is still to be confirmed.
 2. **Q8 — ACLs.** D4.8: role-based via Keycloak per user or service.
    Proposal: a semantic topic inherits its source topic's read ACL (it
    carries the same information). The pipeline's service identity may read
@@ -135,6 +139,24 @@ the pinned commit.
    dead-letter topic is readable only by the replay owners (Q9), because it
    holds raw payloads. SASL/SCRAM configuration is supported
    (`KafkaClientProperties`, PRODUCTION.md §2).
+   **Implemented (2026-12-07), as an interim:** the
+   shared Kafka requires SCRAM-SHA-512, with Strimzi's simple authorizer.
+   Service identity `semantic-bus` has exactly the rights proposed above:
+   - Read on the source topic;
+   - Write on the semantic and dead-letter topics;
+   - Describe on the three topics;
+   - its own consumer groups.
+
+   Keycloak (D4.8) remains open: Strimzi can switch
+   listeners to OAuth later without changing the ACL model.
+
+   One planned exception needs a decision: the demo console's user
+   (`sembus-demo`) would read `semantic.dead-letter`
+   in order to show why a message was quarantined. That goes against the
+   "replay owners only" rule above. Options:
+   - accept it for the demo, since it only ever sends demo payloads;
+   - give the demo a separate dead-letter topic;
+   - show only the failure reason from headers.
 3. **Q9 — replay ownership.** Proposal: the pilot integrator watches
    `SemanticBusDeadLetterRatioHigh`. FBK fixes payload defects (mapping-stage
    failures, usually a contract change); TTS/UNP fix mapping and shape defects;
@@ -146,6 +168,11 @@ the pinned commit.
    (the default alert threshold); 1 replica, 1 thread per route until a
    second domain arrives; requests 1 CPU / 1 GiB. The namespace is the shared
    integration namespace (D4.8 §3.3).
+   **Planned (2026-12-08):**
+   - Kafka and the bus get separate namespaces, rather than one shared integration namespace.
+   - 3 replicas, one per partition of the source topic, each requesting 500m CPU and 1 GiB. This deviates from the 1-replica proposal for availability.
+   - The lower CPU request leaves room for the demo console and the planner.
+   - Q6's latency target is still open.
 5. **Q12 — Avro.** D4.8 §3.1 standardises on JSON; FBK emits JSON. Proposal:
    close as "no Avro in v1" unless a producer objects. That removes the
    Schema Registry work package (−2–3 pw).
