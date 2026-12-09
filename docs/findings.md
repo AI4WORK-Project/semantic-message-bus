@@ -64,7 +64,7 @@ Annex A, automated.
 
 **Status:** informational, not actioned.
 
-Kafka Streams 4.3.0 warns on every start that
+Kafka Streams 4.3 (checked on 4.3.2) warns on every start that
 `processing.exception.handler.global.enabled` should be set ahead of its
 Kafka 5.0 default-flip. It only affects global-store/KTable processing,
 which this topology does not use (no global tables, no joins) — left at the

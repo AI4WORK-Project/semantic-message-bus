@@ -13,6 +13,12 @@ Runs next to the local deployment of [deploy/local/](../deploy/local/README.md)
 (Kafka + pipeline in namespace `sembus`, Docker Desktop Kubernetes), with
 **Human-aware Task Planning** (FBK's `manufacturing-scheduler`) as `htp-planner`.
 
+**Kafka login.** Locally the console connects without logging in. To log in (e.g. to a Kafka that
+requires SCRAM-SHA-512), set all four of
+`KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT`, `KAFKA_SASL_MECHANISM=SCRAM-SHA-512`,
+`KAFKA_SASL_USERNAME` and `KAFKA_SASL_PASSWORD` (from a Secret); the producer and
+the consumer both use them.
+
 ## Build and deploy
 
 ```bash

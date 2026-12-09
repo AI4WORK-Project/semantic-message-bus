@@ -30,7 +30,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>21</maven.compiler.release>
 
-    <kafka.version>4.3.0</kafka.version>
+    <kafka.version>4.3.2</kafka.version>
     <carml.version>0.4.13</carml.version>
     <jena.version>5.6.0</jena.version>
     <titanium.version>1.7.0</titanium.version>

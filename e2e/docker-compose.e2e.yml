@@ -18,7 +18,7 @@ x-pipeline-env: &pipeline-env
 
 services:
   kafka:
-    image: apache/kafka:4.1.0
+    image: apache/kafka:4.3.2
     hostname: kafka
     environment:
       KAFKA_NODE_ID: 1
@@ -54,7 +54,7 @@ services:
   # by hand. The semantic topic has the source's partition count, so a record
   # keeps its partition (and therefore its per-key ordering) end to end.
   topics:
-    image: apache/kafka:4.1.0
+    image: apache/kafka:4.3.2
     profiles: ["tools"]
     depends_on:
       kafka:

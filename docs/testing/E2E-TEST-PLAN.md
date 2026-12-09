@@ -61,7 +61,7 @@ minutes on a laptop, most of it building the image and the load phase.
 ```
                  docker network sembus-e2e_default
  ┌───────────────┐      ┌──────────────────────┐      ┌───────────────────────┐
- │ runner        │─────▶│ kafka (KRaft, 4.1.0) │◀────▶│ pipeline   (v1, :18080)│
+ │ runner        │─────▶│ kafka (KRaft, 4.3.2) │◀────▶│ pipeline   (v1, :18080)│
  │ maven+JDK 21  │      │ auto-create OFF      │      │ pipeline-v2 (v2,:18081)│
  │ JUnit -Pe2e   │      └──────────────────────┘      │ same image, new        │
  │ E2eLoad       │─────────── HTTP /readyz /metrics ─▶│ ontology version       │

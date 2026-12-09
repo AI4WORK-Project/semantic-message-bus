@@ -146,10 +146,10 @@ def _sse(event: dict) -> str:
 
 
 def from_environment() -> FastAPI:
-    from .bus import Bus
+    from .bus import Bus, security_from_env
 
     correlator = Correlator()
-    bus = Bus(os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"), correlator)
+    bus = Bus(os.environ.get("KAFKA_BOOTSTRAP", "kafka:9092"), correlator, security_from_env(os.environ))
     bus.start()
     root = Path(__file__).parent.parent
     return create_app(bus=bus, correlator=correlator,

@@ -160,7 +160,7 @@ until [ "$(docker inspect -f '{{.State.Health.Status}}' "${PROJECT}-kafka-1" 2>/
   sleep 2; i=$((i + 2))
   if [ "$i" -ge 120 ]; then record KAFKA "broker healthy" FAIL "not healthy after 120s"; exit 1; fi
 done
-record KAFKA "broker healthy" PASS "apache/kafka:4.1.0 after ${i}s"
+record KAFKA "broker healthy" PASS "apache/kafka:4.3.2 after ${i}s"
 
 # ---------------------------------------------------------------- 2. fail-fast
 if [ "$SKIP_FAILFAST" -eq 0 ]; then

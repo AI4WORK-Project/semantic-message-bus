@@ -19,12 +19,25 @@ ORIGIN_HEADER = "demo.origin"
 
 log = logging.getLogger("sembus-demo.bus")
 
+# Optional Kafka login (e.g. SASL_PLAINTEXT + SCRAM-SHA-512).
+_SECURITY_ENV = {
+    "KAFKA_SECURITY_PROTOCOL": "security.protocol",
+    "KAFKA_SASL_MECHANISM": "sasl.mechanism",
+    "KAFKA_SASL_USERNAME": "sasl.username",
+    "KAFKA_SASL_PASSWORD": "sasl.password",
+}
+
+
+def security_from_env(env) -> dict:
+    """The Kafka client settings for logging in, from those variables that are set."""
+    return {key: env[name] for name, key in _SECURITY_ENV.items() if env.get(name)}
+
 
 class Bus:
-    def __init__(self, bootstrap: str, correlator: Correlator):
-        self._bootstrap = bootstrap
+    def __init__(self, bootstrap: str, correlator: Correlator, security: dict | None = None):
+        self._client = {"bootstrap.servers": bootstrap, **(security or {})}
         self._correlator = correlator
-        self._producer = Producer({"bootstrap.servers": bootstrap, "message.max.bytes": 1_000_000})
+        self._producer = Producer({**self._client, "message.max.bytes": 1_000_000})
         self._stop = threading.Event()
         self._assigned = threading.Event()
 
@@ -58,7 +71,7 @@ class Bus:
 
     def _consume(self):
         consumer = Consumer({
-            "bootstrap.servers": self._bootstrap,
+            **self._client,
             # A fresh group each start: the demo shows what happens from now on.
             "group.id": f"sembus-demo-{uuid.uuid4().hex[:8]}",
             "auto.offset.reset": "latest",

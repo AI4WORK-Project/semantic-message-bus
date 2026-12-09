@@ -37,7 +37,7 @@ Everything builds and tests in Docker — you do not need a local JDK or
 Maven. See [GUIDE.md §1.3](docs/GUIDE.md#13-building-without-running) for the
 exact commands. If you do have a local JDK, it must be **21**; check with
 `java -version` before assuming a local `mvn test` will work — the Kafka
-Streams 4.3.0 / Jena 5.6.0 stack needs it.
+Streams 4.3.2 / Jena 5.6.0 stack needs it.
 
 ## Before opening a PR
 

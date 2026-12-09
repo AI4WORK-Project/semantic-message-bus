@@ -73,7 +73,7 @@ Also added during the review (not spec defects, but gaps in operability):
 | # | Decision | Status | Evidence |
 |---|---|---|---|
 | S1 | Alignment enforced at runtime, at the bus | ✅ | `SemanticProcessor`; E2E-01, E2E-02 |
-| S2 | Kafka Streams semantic pipeline | ✅ | `SemanticTopologyBuilder`, Kafka Streams 4.3.0 |
+| S2 | Kafka Streams semantic pipeline | ✅ | `SemanticTopologyBuilder`, Kafka Streams 4.3.2 |
 | S3 | Declarative RML (YARRRML) on an embeddable engine | ✅ | CARML 0.4.13; YARRRML compiled by `tools/compile-mappings.sh` (CI checks staleness); no payload knowledge in Java; mis-mapping detected at deploy by `ArtefactConsistency` (R6) |
 | S4 | No OWL reasoning on the streaming path | ✅ | No reasoner invoked anywhere; ontologies are read only for the deploy-time consistency check |
 | S5 | Knowledge graph optional and detachable | ⏸ | Not deployed (P4); the core has no dependency on it |
