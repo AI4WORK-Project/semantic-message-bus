@@ -80,7 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run e2e/run-e2e.sh
-        run: ./e2e/run-e2e.sh --load=1500
+        # Default load (3000 @ 100/s): shorter streams end before v1 is stopped, so E2E-12 cannot pass.
+        run: ./e2e/run-e2e.sh
       - name: Publish summary
         if: always()
         run: cat e2e/reports/*/summary.md >> "$GITHUB_STEP_SUMMARY" || true
