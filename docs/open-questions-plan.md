@@ -46,7 +46,7 @@ Legend: ✅ closed · 🟢 default in place, confirmation only · 🟡 partly an
 | Q-N4 | Execution sequence, box forming (`FormingTask`) | 🔴 | FBK | pilot (D4.8 claims it) |
 | Q-N5 | Columnar `orders` | 🔴 | FBK | pilot |
 | Q-N6 | Spec Annex A and D4.8 alignment with the real contract | 🔴 | SEM-01 / D4.8 editors | D4.8 submission |
-| Q-N7 | Push the repository to the D4.8 location | 🔴 | UNP | D4.8 submission |
+| Q-N7 | Push the repository to the D4.8 location | ✅ (2026-12-09) | UNP | — |
 
 ## The four asks
 
@@ -191,7 +191,10 @@ the pinned commit.
 ## Closed or superseded
 
 - **Q10** — D4.8 Table 1: `github.com/AI4WORK-Project/semantic-message-bus`,
-  UNP/TTS; GitHub Actions CI (§3.2). Still to do: push the code there (Q-N7);
-  the URL returned 404 on 2026-09-28.
+  UNP/TTS; GitHub Actions CI (§3.2).
+- **Q-N7** — done 2026-12-09: `main` pushed to
+  `github.com/AI4WORK-Project/semantic-message-bus`, replacing the repository's
+  placeholder README commit. GitLab (`origin`) stays the working remote; push
+  both. GitHub Actions CI (D4.8 §3.2) and CODEOWNERS (Q4) are not set up there yet.
 - **F1** — resolved by the real contract's array form (findings F1).
 - **F2** — moot, the real contract has no root date (findings F2).
