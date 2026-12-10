@@ -141,7 +141,7 @@ pipeline's provenance headers (`ai4work.source.topic/.partition/.offset`,
 |---|---|---|---|
 | **E2E-12a** | S10 | Start `pipeline-v2` (ontology `9.0.0-e2e-upgrade`) while v1 runs under load | v2 becomes ready and joins the consumer group; reports the new version |
 | **E2E-12b** | §8.2 | Stop v1 gracefully mid-stream | Clean shutdown |
-| **E2E-12** | **P2 exit**, S10, S11, §8.2, §8.3 | 3,000 distinct conformant events at ~100/s spanning the whole sequence above; wait for lag 0; verify | **Every event delivered at least once (no loss)**; records carry both ontology versions (mixed window observable, S11); the last 10% of the stream carries only the new version; no dead letters; duplicates counted and reported (allowed: at-least-once, and they are byte-identical by E2E-05) |
+| **E2E-12** | **P2 exit**, S10, S11, §8.2, §8.3 | 3,000 distinct conformant events at ~100/s: the first 90% while v2 joins and v1 stops, the last 10% only after v1 has stopped; wait for lag 0; verify | **Every event delivered at least once (no loss)**; records carry both ontology versions (mixed window observable, S11); the last 10% of the stream carries only the new version; no dead letters; duplicates counted and reported (allowed: at-least-once, and they are byte-identical by E2E-05) |
 
 ### Secured broker (SASL/SCRAM + ACLs, after the upgrade phase)
 

@@ -27,7 +27,7 @@ import org.apache.kafka.common.TopicPartition;
  * with no message loss"). Orchestrated by {@code e2e/run-e2e.sh}:
  *
  * <pre>
- *   produce --run=R --count=N --rate=M     emit N distinct, conformant events at ~M/s
+ *   produce --run=R --count=N --rate=M [--from=F]  emit events F..N-1 (distinct, conformant) at ~M/s
  *   verify  --run=R --count=N --expect-versions=v1,v2 [--report=file.json]
  * </pre>
  *
@@ -55,12 +55,13 @@ public final class E2eLoad {
         long run = Long.parseLong(opts.getOrDefault("run", "1"));
         int count = Integer.parseInt(opts.getOrDefault("count", "3000"));
         switch (args.length > 0 ? args[0] : "") {
-            case "produce" -> produce(env, run, count, Integer.parseInt(opts.getOrDefault("rate", "100")));
+            case "produce" -> produce(env, run, Integer.parseInt(opts.getOrDefault("from", "0")), count,
+                    Integer.parseInt(opts.getOrDefault("rate", "100")));
             case "verify" -> System.exit(verify(env, run, count,
                     List.of(opts.getOrDefault("expect-versions", "").split(",")),
                     opts.get("report")) ? 0 : 1);
             default -> {
-                System.err.println("usage: E2eLoad produce|verify --run=R --count=N [--rate=M] "
+                System.err.println("usage: E2eLoad produce|verify --run=R --count=N [--from=F] [--rate=M] "
                         + "[--expect-versions=a,b] [--report=path]");
                 System.exit(2);
             }
@@ -72,15 +73,15 @@ public final class E2eLoad {
         return (run * 1_000_000L + i) * 1000L; // BenchmarkPayloadGenerator: orderId = seq * 1000
     }
 
-    private static void produce(E2eEnvironment env, long run, int count, int rate) throws InterruptedException {
+    private static void produce(E2eEnvironment env, long run, int from, int count, int rate) throws InterruptedException {
         long intervalNanos = 1_000_000_000L / Math.max(1, rate);
         long start = System.nanoTime();
         try (KafkaHarness kafka = new KafkaHarness(env.bootstrapServers())) {
-            for (int i = 0; i < count; i++) {
+            for (int i = from; i < count; i++) {
                 long seq = run * 1_000_000L + i;
                 kafka.send(env.sourceTopic(), ("load-" + run + "-" + i).getBytes(StandardCharsets.UTF_8),
                         BenchmarkPayloadGenerator.singleOrder(seq));
-                long due = start + (i + 1) * intervalNanos;
+                long due = start + (i - from + 1) * intervalNanos;
                 long sleep = due - System.nanoTime();
                 if (sleep > 0) {
                     Thread.sleep(sleep / 1_000_000, (int) (sleep % 1_000_000));
@@ -91,7 +92,7 @@ public final class E2eLoad {
             }
         }
         double seconds = (System.nanoTime() - start) / 1e9;
-        System.out.printf("produced %d events in %.1fs (%.1f/s)%n", count, seconds, count / seconds);
+        System.out.printf("produced events %d..%d in %.1fs (%.1f/s)%n", from, count - 1, seconds, (count - from) / seconds);
     }
 
     private static boolean verify(E2eEnvironment env, long run, int count, List<String> expectedVersions,
@@ -140,11 +141,11 @@ public final class E2eLoad {
             }
             long duplicates = deliveries.values().stream().mapToLong(n -> n - 1).sum();
 
-            // After the old instance is stopped only the new version can process events, so the
-            // last 10% of the stream (produced well after the switch-over) must all carry it.
+            // run-e2e.sh produces the last 10% only after the old instance is stopped, so it must
+            // all carry the new version. Keep count * 9 / 10 in step with the script's TAIL_FROM.
             String newest = expectedVersions.get(expectedVersions.size() - 1);
             TreeSet<String> tailVersions = new TreeSet<>();
-            for (int i = (int) (count * 0.9); i < count; i++) {
+            for (int i = count * 9 / 10; i < count; i++) {
                 String v = versionByOrder.get(orderId(run, i));
                 if (v != null) {
                     tailVersions.add(v);

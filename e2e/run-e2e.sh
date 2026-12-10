@@ -211,9 +211,12 @@ if [ "$SKIP_UPGRADE" -eq 0 ]; then
     > "$REPORT/load-build.log" 2>&1
   RUN=$(( $(date +%s) % 100000 ))
   LOAD_CMD='java -cp "target/classes:target/test-classes:$(cat target/e2e-cp.txt)" eu.ai4work.semantic.e2e.E2eLoad'
+  # Phase A (first 90%) covers v2 joining and v1 stopping; phase B (the tail the verifier
+  # checks) starts only once v1 is gone, so slow runners cannot leave v1 in the tail.
+  TAIL_FROM=$(( LOAD_COUNT * 9 / 10 ))  # keep in step with E2eLoad.verify
   docker rm -f "${PROJECT}-load" >/dev/null 2>&1 || true
   compose run -d --name "${PROJECT}-load" runner bash -c \
-    "$LOAD_CMD produce --run=$RUN --count=$LOAD_COUNT --rate=$LOAD_RATE" >/dev/null
+    "$LOAD_CMD produce --run=$RUN --count=$TAIL_FROM --rate=$LOAD_RATE" >/dev/null
 
   sleep 8
   echo "   starting pipeline-v2 ($V2_VERSION) alongside v1"
@@ -227,13 +230,24 @@ if [ "$SKIP_UPGRADE" -eq 0 ]; then
 
   sleep 8
   echo "   stopping v1 gracefully (SIGTERM, Kafka Streams close)"
+  if [ "$(docker inspect -f '{{.State.Running}}' "${PROJECT}-load" 2>/dev/null)" = "true" ]; then
+    STOP_WHEN="while phase A was still producing"
+  else
+    STOP_WHEN="after phase A ended (slow v2 start)"
+  fi
   compose stop -t 60 pipeline >/dev/null 2>&1
-  record E2E-12b "v1 stopped gracefully mid-stream" PASS "compose stop -t 60"
+  record E2E-12b "v1 stopped gracefully mid-stream" PASS "compose stop -t 60, $STOP_WHEN"
 
   LOAD_RC="$(docker wait "${PROJECT}-load")"
   docker logs "${PROJECT}-load" > "$REPORT/load-produce.log" 2>&1 || true
   docker rm -f "${PROJECT}-load" >/dev/null 2>&1 || true
-  [ "$LOAD_RC" = "0" ] || record E2E-12c "load producer" FAIL "exit $LOAD_RC (see load-produce.log)"
+  echo "   phase B: producing events $TAIL_FROM..$((LOAD_COUNT - 1)) on v2 only"
+  compose run --rm runner bash -c \
+    "$LOAD_CMD produce --run=$RUN --from=$TAIL_FROM --count=$LOAD_COUNT --rate=$LOAD_RATE" \
+    >> "$REPORT/load-produce.log" 2>&1
+  LOAD_RC_B=$?
+  [ "$LOAD_RC" = "0" ] && [ "$LOAD_RC_B" = "0" ] || \
+    record E2E-12c "load producer" FAIL "exit $LOAD_RC / $LOAD_RC_B (see load-produce.log)"
 
   echo "   waiting for the consumer group to drain"
   i=0; zero=0
