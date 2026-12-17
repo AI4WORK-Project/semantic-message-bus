@@ -10,3 +10,8 @@ version = 1
 path = ["**/*.json", "**/*.jsonld"]
 SPDX-FileCopyrightText = "2026 Unparallel Innovation, Lda."
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "assets/eu-funded.png"
+SPDX-FileCopyrightText = "European Union"
+SPDX-License-Identifier = "LicenseRef-EU-Emblem"

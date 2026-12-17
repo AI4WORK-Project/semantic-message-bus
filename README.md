@@ -203,5 +203,7 @@ are covered by [REUSE.toml](REUSE.toml). The SEM-01 specification in
 
 ## Funding
 
+<img src="assets/eu-funded.png" alt="Funded by the European Union" width="300">
+
 This software was developed in AI4Work, a Horizon Europe project funded by the European Union
 under grant agreement No 101135990.
