@@ -17,10 +17,20 @@ while IFS= read -r -d '' src; do
   rel="${src#"$ROOT"/artefacts/}"
   out="${src%.yarrrml.yml}.rml.ttl"
   echo "compiling $rel"
-  docker run --rm -v "$ROOT/artefacts":/a -w /a node:22-alpine \
-    npx -y "@rmlio/yarrrml-parser@${PARSER_VERSION}" -i "$rel" -o "/tmp/out.ttl" >/dev/null 2>&1
-  docker run --rm -v "$ROOT/artefacts":/a -w /a node:22-alpine \
-    sh -c "npx -y @rmlio/yarrrml-parser@${PARSER_VERSION} -i '$rel' -o /tmp/out.ttl >/dev/null 2>&1; cat /tmp/out.ttl" > "$out.body"
+  # --ignore-scripts: prefix-ns's preinstall downloads prefix.cc's table, which
+  # breaks the build when prefix.cc is down and makes the output depend on it.
+  # Its bundled 2017 table is used instead, with the two namespaces our RML
+  # needs that it lacks or has stale.
+  docker run --rm -v "$ROOT/artefacts":/a -w /a node:22-alpine sh -ec "
+    npm i -s --no-audit --no-fund --ignore-scripts --prefix /p @rmlio/yarrrml-parser@${PARSER_VERSION} >/dev/null 2>&1 \
+      || npm i --no-audit --no-fund --ignore-scripts --prefix /p @rmlio/yarrrml-parser@${PARSER_VERSION} >&2
+    node -e '
+      const f = \"/p/node_modules/prefix-ns/data.json\", d = require(f);
+      d[\"@context\"].fnml = \"http://semweb.mmlab.be/ns/fnml#\";
+      d[\"@context\"].fno = \"https://w3id.org/function/ontology#\";
+      require(\"fs\").writeFileSync(f, JSON.stringify(d));'
+    /p/node_modules/.bin/yarrrml-parser -i '$rel' -o /tmp/out.ttl >/dev/null
+    cat /tmp/out.ttl" > "$out.body"
   # The generated file carries the same licence header as its YARRRML source.
   { printf '# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.\n# SPDX-License-Identifier: MIT\n'
     printf '# Generated from %s by tools/compile-mappings.sh; do not edit.\n' "$(basename "$src")"
