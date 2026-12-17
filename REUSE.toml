@@ -15,3 +15,8 @@ SPDX-License-Identifier = "MIT"
 path = "assets/eu-funded.png"
 SPDX-FileCopyrightText = "European Union"
 SPDX-License-Identifier = "LicenseRef-EU-Emblem"
+
+[[annotations]]
+path = "docs/SEM-01_Kafka_Semantic_Enhancement_spec.md"
+SPDX-FileCopyrightText = "2026 AI4Work project partners"
+SPDX-License-Identifier = "LicenseRef-AI4Work-Document"
