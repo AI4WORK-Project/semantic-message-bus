@@ -1,0 +1,4 @@
+This file is a document of the AI4Work project (Horizon Europe, grant agreement
+No 101135990), written by its partners. It is not covered by this repository's
+MIT licence, and this repository grants no licence to reuse it. Ask the AI4Work
+project for permission before reusing it outside this repository.
