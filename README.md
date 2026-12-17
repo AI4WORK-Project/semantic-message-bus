@@ -200,3 +200,12 @@ MIT — Copyright (c) 2026 Unparallel Innovation, Lda. See [LICENSE](LICENSE).
 Every file carries an SPDX header; JSON files, which cannot hold comments,
 are covered by [REUSE.toml](REUSE.toml). The SEM-01 specification in
 `docs/` is the project's document and is not covered by this licence.
+
+## Funding
+
+This software was developed in AI4Work, a Horizon Europe project funded by the European Union
+under grant agreement No 101135990.
+
+Funded by the European Union. Views and opinions expressed are however those of the author(s)
+only and do not necessarily reflect those of the European Union or the granting authority.
+Neither the European Union nor the granting authority can be held responsible for them.
