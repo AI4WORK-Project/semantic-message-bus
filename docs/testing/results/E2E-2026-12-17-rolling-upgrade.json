@@ -1,0 +1,19 @@
+{
+  "run" : 50163,
+  "produced" : 3000,
+  "distinctDelivered" : 3000,
+  "duplicates" : 0,
+  "missing" : 0,
+  "missingSample" : [ ],
+  "recordsPerOntologyVersion" : {
+    "0.2.0-placeholder" : 1617,
+    "9.0.0-e2e-upgrade" : 1383
+  },
+  "tailVersions" : [ "9.0.0-e2e-upgrade" ],
+  "deadLetters" : 0,
+  "check.noMessageLoss" : true,
+  "check.bothVersionsObserved" : true,
+  "check.tailProcessedByNewVersionOnly" : true,
+  "check.noDeadLetters" : true,
+  "result" : "PASS"
+}
