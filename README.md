@@ -44,8 +44,8 @@ consumer criterion are demonstrated end to end (see
 [docs/spec-conformance.md](docs/spec-conformance.md) for every requirement
 and the test behind it). The automated end-to-end suite
 (`./e2e/run-e2e.sh`, 25 checks against a real Kafka broker, including a
-SASL/SCRAM + ACL phase) last passed in full on 2026-09-29, on FBK's real
-contract — [docs/testing/results/](docs/testing/results/).
+SASL/SCRAM + ACL phase) last passed in full on 2026-12-17, on release
+v1.0.0 and FBK's real contract — [docs/testing/results/](docs/testing/results/).
 
 The ontologies in [artefacts/ontologies/](artefacts/ontologies/) are a
 **minimal placeholder subset** (TTS's D4.1 deliverable is out of scope for
