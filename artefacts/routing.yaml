@@ -25,3 +25,14 @@ routes:
     semanticTopic: mfg.schedule.output.semantic
     deadLetterTopic: semantic.dead-letter
     enabled: true
+
+  # Off by default: switch it on with SEMBUS_ENABLE_ROUTES=agriculture-box-transport
+  # once its three topics exist.
+  - id: agriculture-box-transport
+    description: Agriculture harvest-box transport request (Sliding Work Sharing inputs) mapped to SWS
+    sourceTopic: agri.box.requests
+    mapping: mappings/agri/box-transport.yarrrml.yml
+    shapes: shapes/agri/box-transport.shapes.ttl
+    semanticTopic: agri.box.requests.semantic
+    deadLetterTopic: semantic.dead-letter
+    enabled: false

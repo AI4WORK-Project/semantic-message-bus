@@ -8,10 +8,10 @@
 # ontologyVersion must equal the owl:versionInfo of every ontology under
 # ontologies/ — the pipeline refuses to start otherwise, so the version a
 # consumer reads in ai4work.ontology.version is the one actually loaded.
-artefactsVersion: 0.4.0
+artefactsVersion: 0.5.0
 ontologyVersion: 0.2.0-placeholder
-mappingsVersion: 0.2.0
-shapesVersion: 0.4.0
+mappingsVersion: 0.3.0
+shapesVersion: 0.5.0
 
 # S8 / Q1: individuals live in the instance namespace, classes and
 # properties in the vocabulary namespaces — never mixed. Enforced on every
@@ -22,3 +22,4 @@ namespaces:
   vocabulary:
     - https://ontology.ai4work.eu/msws#
     - https://ontology.ai4work.eu/sws#
+    - https://ontology.ai4work.eu/agri#

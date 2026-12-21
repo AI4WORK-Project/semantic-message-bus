@@ -52,19 +52,28 @@ public final class RoutingRegistry {
     }
 
     public static RoutingRegistry load(Path artefactsDir) {
+        return load(artefactsDir, Set.of());
+    }
+
+    /** {@code enable}: ids of routes to switch on even where the file leaves them off. */
+    public static RoutingRegistry load(Path artefactsDir, Set<String> enable) {
         Path file = artefactsDir.resolve(FILE_NAME);
         if (!Files.isRegularFile(file)) {
             throw new IllegalStateException("Routing registry not found: " + file);
         }
         try (InputStream in = Files.newInputStream(file)) {
-            return parse(new Yaml().load(in), artefactsDir, file);
+            return parse(new Yaml().load(in), artefactsDir, file, enable);
         } catch (IOException e) {
             throw new IllegalStateException("Cannot read routing registry " + file, e);
         }
     }
 
-    @SuppressWarnings("unchecked")
     static RoutingRegistry parse(Map<String, Object> raw, Path artefactsDir, Path file) {
+        return parse(raw, artefactsDir, file, Set.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    static RoutingRegistry parse(Map<String, Object> raw, Path artefactsDir, Path file, Set<String> enable) {
         if (raw == null) {
             throw new IllegalStateException("Routing registry is empty: " + file);
         }
@@ -96,7 +105,7 @@ public final class RoutingRegistry {
             }
             String sourceTopic = required(entry, "sourceTopic", file);
             boolean enabled = Boolean.parseBoolean(
-                    String.valueOf(entry.getOrDefault("enabled", Boolean.TRUE)));
+                    String.valueOf(entry.getOrDefault("enabled", Boolean.TRUE))) || enable.contains(id);
             if (enabled && !seenSourceTopics.add(sourceTopic)) {
                 throw new IllegalStateException("Source topic '" + sourceTopic
                         + "' is claimed by more than one enabled route in " + file);
@@ -126,6 +135,11 @@ public final class RoutingRegistry {
             routes.add(new Route(id,
                     Objects.toString(entry.getOrDefault("description", ""), ""),
                     sourceTopic, mapping, shapes, context, semanticTopic, deadLetterTopic, enabled));
+        }
+        List<String> unknown = enable.stream().filter(id -> !seenIds.contains(id)).sorted().toList();
+        if (!unknown.isEmpty()) {
+            throw new IllegalStateException("Routes to enable " + unknown + " are not in " + file
+                    + "; its routes are " + routes.stream().map(Route::id).toList());
         }
         rejectCrossRouteLoops(routes, file);
         return new RoutingRegistry(version, routes);

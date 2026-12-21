@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+# SHACL shapes — agriculture harvest-box transport request. SHACL Core only.
+# Ranges follow the Sliding Work Sharing agriculture scenario.
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix agri: <https://ontology.ai4work.eu/agri#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix shp:  <https://ontology.ai4work.eu/shapes/agri#> .
+
+shp:BoxTransportTaskShape a sh:NodeShape ;
+    sh:targetClass agri:BoxTransportTask ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path agri:distanceToCollectionPoint ;
+        sh:datatype xsd:decimal ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:minInclusive 0 ; sh:maxInclusive 300 ;
+        sh:message "Distance to the collection point must be one number from 0 to 300 metres." ;
+    ] ;
+    sh:property [
+        sh:path agri:candidateWorker ;
+        sh:class agri:Worker ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A transport request must name exactly one worker." ;
+    ] ;
+    sh:property [
+        sh:path agri:candidateDrone ;
+        sh:class agri:Drone ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A transport request must name exactly one drone." ;
+    ] .
+
+shp:WorkerShape a sh:NodeShape ;
+    sh:targetClass agri:Worker ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path agri:fatigueLevel ;
+        sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:minInclusive 0 ; sh:maxInclusive 100 ;
+        sh:message "A worker's fatigue level must be one integer from 0 to 100." ;
+    ] .
+
+shp:DroneShape a sh:NodeShape ;
+    sh:targetClass agri:Drone ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path agri:batteryLevel ;
+        sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:minInclusive 0 ; sh:maxInclusive 100 ;
+        sh:message "A drone's battery level must be one integer from 0 to 100." ;
+    ] ;
+    sh:property [
+        sh:path agri:isAvailable ;
+        sh:datatype xsd:boolean ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A drone must say whether it is available (true or false)." ;
+    ] .

@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+# Agriculture terms (placeholder, F3): harvest-box transport, the inputs of the
+# Sliding Work Sharing agriculture scenario.
+@prefix agri: <https://ontology.ai4work.eu/agri#> .
+@prefix sws:  <https://ontology.ai4work.eu/sws#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://ontology.ai4work.eu/agri> a owl:Ontology ;
+    rdfs:label "AI4Work agriculture terms (placeholder subset)" ;
+    owl:versionInfo "0.2.0-placeholder" .
+
+agri:BoxTransportTask a owl:Class ; rdfs:label "Harvest-box transport task" ; rdfs:subClassOf sws:Task .
+agri:Worker           a owl:Class ; rdfs:label "Harvest worker" ; rdfs:subClassOf sws:HumanActor .
+agri:Drone            a owl:Class ; rdfs:label "Transport drone" ; rdfs:subClassOf sws:RobotActor .
+
+agri:boxId                     a owl:DatatypeProperty ; rdfs:label "box id" ; rdfs:domain agri:BoxTransportTask .
+agri:distanceToCollectionPoint a owl:DatatypeProperty ; rdfs:label "distance to the collection point (m)" ;
+    rdfs:domain agri:BoxTransportTask ; rdfs:range xsd:decimal .
+agri:candidateWorker a owl:ObjectProperty ; rdfs:label "candidate worker" ;
+    rdfs:domain agri:BoxTransportTask ; rdfs:range agri:Worker .
+agri:candidateDrone  a owl:ObjectProperty ; rdfs:label "candidate drone" ;
+    rdfs:domain agri:BoxTransportTask ; rdfs:range agri:Drone .
+agri:fatigueLevel a owl:DatatypeProperty ; rdfs:label "fatigue level (0-100)" ; rdfs:domain agri:Worker ; rdfs:range xsd:integer .
+agri:batteryLevel a owl:DatatypeProperty ; rdfs:label "battery level (0-100)" ; rdfs:domain agri:Drone ; rdfs:range xsd:integer .
+agri:isAvailable  a owl:DatatypeProperty ; rdfs:label "is available" ; rdfs:domain agri:Drone ; rdfs:range xsd:boolean .

@@ -66,8 +66,12 @@ public final class TestArtefacts {
     }
 
     public static byte[] readTestPayload(String name) {
+        return readTestPayload("manufacturing", name);
+    }
+
+    public static byte[] readTestPayload(String domain, String name) {
         try {
-            return Files.readAllBytes(resolve("tests/manufacturing/" + name));
+            return Files.readAllBytes(resolve("tests/" + domain + "/" + name));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
