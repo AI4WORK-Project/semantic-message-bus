@@ -45,7 +45,8 @@ public final class Main {
                 config.pipelineVersion(), config.artefactsDir());
 
         ArtefactManifest manifest = ArtefactManifest.load(config.artefactsDir());
-        RoutingRegistry registry = RoutingRegistry.load(config.artefactsDir());
+        RoutingRegistry registry = RoutingRegistry.load(config.artefactsDir(),
+                PipelineConfig.enableRoutes(System.getenv()));
         LOG.info("Loaded artefact manifest: ontology={} mappings={} shapes={} ({} route(s), {} enabled)",
                 manifest.ontologyVersion(), manifest.mappingsVersion(), manifest.shapesVersion(),
                 registry.routes().size(), registry.enabledRoutes().size());

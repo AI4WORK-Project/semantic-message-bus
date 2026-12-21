@@ -56,6 +56,13 @@ public record PipelineConfig(
                 Integer.parseInt(get(env, "MAX_RECORD_BYTES", "1000000")));
     }
 
+    /** SEMBUS_ENABLE_ROUTES: comma-separated ids of shipped routes to switch on at this deployment. */
+    public static java.util.Set<String> enableRoutes(Map<String, String> env) {
+        return java.util.Arrays.stream(get(env, "ENABLE_ROUTES", "").split(","))
+                .map(String::trim).filter(id -> !id.isEmpty())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     private static String get(Map<String, String> env, String key, String fallback) {
         String value = env.get(ENV_PREFIX + key);
         return value == null || value.isBlank() ? fallback : value.trim();

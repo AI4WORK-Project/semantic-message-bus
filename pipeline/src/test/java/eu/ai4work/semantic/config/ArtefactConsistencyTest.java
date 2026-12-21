@@ -12,6 +12,7 @@ import eu.ai4work.semantic.support.TestArtefacts;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,12 +20,21 @@ import org.junit.jupiter.api.io.TempDir;
 class ArtefactConsistencyTest {
 
     @Test
+    void theAgricultureRouteIsConsistentOnceSwitchedOn() {
+        Path root = TestArtefacts.root();
+        ArtefactConsistency.Report report = ArtefactConsistency.verify(root, ArtefactManifest.load(root),
+                RoutingRegistry.load(root, Set.of("agriculture-box-transport")));
+
+        assertThat(report.declaredTerms()).isGreaterThanOrEqualTo(report.checkedTerms());
+    }
+
+    @Test
     void theRealArtefactsAreConsistent() {
         Path root = TestArtefacts.root();
         ArtefactConsistency.Report report = ArtefactConsistency.verify(
                 root, ArtefactManifest.load(root), RoutingRegistry.load(root));
 
-        assertThat(report.ontologyFiles()).isEqualTo(2);
+        assertThat(report.ontologyFiles()).isEqualTo(3);
         assertThat(report.checkedTerms()).isPositive();
         assertThat(report.declaredTerms()).isGreaterThanOrEqualTo(report.checkedTerms());
     }

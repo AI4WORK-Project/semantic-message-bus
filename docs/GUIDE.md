@@ -87,6 +87,7 @@ All runtime config is environment variables, prefixed `SEMBUS_` (see
 | `SEMBUS_ADMIN_PORT` | `8080` | Health/metrics/artefacts HTTP server |
 | `SEMBUS_JSONLD_PRETTY` | `true` | Set `false` in production to halve record size (Helm already does) |
 | `SEMBUS_MAX_RECORD_BYTES` | `1000000` | Largest record the pipeline produces; larger JSON-LD is dead-lettered with the size in the reason, envelopes degrade to fit (findings F11). Raise only together with the topics' `max.message.bytes` |
+| `SEMBUS_ENABLE_ROUTES` | (empty) | Comma-separated ids of routes to switch on in addition to those `enabled` in `routing.yaml`, e.g. `agriculture-box-transport`. An unknown id stops the start-up |
 | `SEMBUS_VERIFY_TOPICS` | `true` | Refuse to start unless every source/semantic/dead-letter topic of the enabled routes exists (§1.5) |
 | `SEMBUS_TOPIC_VERIFY_TIMEOUT_SECONDS` | `30` | How long that check waits for the broker |
 | `SEMBUS_KAFKA_PROPERTIES_FILE`, `SEMBUS_KAFKA_<PROPERTY>` | — | Any Kafka client property (security, tuning), e.g. `SEMBUS_KAFKA_SECURITY_PROTOCOL=SASL_SSL` → `security.protocol` — see [PRODUCTION.md §2](PRODUCTION.md) |
@@ -109,6 +110,7 @@ exits non-zero, naming the problem, if any fails:
    ontologies. A renamed or misspelt term stops the deployment here.
 4. Every route's mapping, shapes and context load and parse.
 5. Every topic the enabled routes use exists (unless `SEMBUS_VERIFY_TOPICS=false`).
+6. Every id in `SEMBUS_ENABLE_ROUTES` names a route in `routing.yaml`.
 
 End-to-end scenarios E2E-F1 and E2E-F2 exercise the last two against a real broker.
 

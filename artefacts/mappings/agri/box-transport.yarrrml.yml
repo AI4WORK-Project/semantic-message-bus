@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Unparallel Innovation, Lda.
+# SPDX-License-Identifier: MIT
+# =====================================================================
+# RML mapping (authored in YARRRML) — agriculture harvest-box transport
+# request -> SWS. One message: the box to carry, its distance to the
+# collection point, and the worker and drone that could carry it (the inputs
+# of the Sliding Work Sharing agriculture scenario).
+#
+# Every subject map is a template over message content only (S7).
+# =====================================================================
+prefixes:
+  agri: https://ontology.ai4work.eu/agri#
+  sws: https://ontology.ai4work.eu/sws#
+  d: https://data.ai4work.eu/
+  xsd: http://www.w3.org/2001/XMLSchema#
+mappings:
+  task:
+    sources:
+      - access: agri-box-requests
+        referenceFormulation: jsonpath
+        iterator: "$"
+    s: https://data.ai4work.eu/agri/transport/$(boxId)
+    po:
+      - [a, agri:BoxTransportTask]
+      - [a, sws:Task]
+      - [agri:boxId, $(boxId)]
+      - [agri:distanceToCollectionPoint, $(distanceToCollectionPointM), xsd:decimal]
+      - [agri:candidateWorker, https://data.ai4work.eu/agri/worker/$(worker.id)~iri]
+      - [agri:candidateDrone, https://data.ai4work.eu/agri/drone/$(drone.id)~iri]
+  worker:
+    sources:
+      - access: agri-box-requests
+        referenceFormulation: jsonpath
+        iterator: "$.worker"
+    s: https://data.ai4work.eu/agri/worker/$(id)
+    po:
+      - [a, agri:Worker]
+      - [a, sws:HumanActor]
+      - [agri:fatigueLevel, $(fatigueLevel), xsd:integer]
+  drone:
+    sources:
+      - access: agri-box-requests
+        referenceFormulation: jsonpath
+        iterator: "$.drone"
+    s: https://data.ai4work.eu/agri/drone/$(id)
+    po:
+      - [a, agri:Drone]
+      - [a, sws:RobotActor]
+      - [agri:batteryLevel, $(batteryLevel), xsd:integer]
+      - [agri:isAvailable, $(available), xsd:boolean]

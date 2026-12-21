@@ -162,6 +162,18 @@ published (JSON-LD, summarised in plain words) or quarantined (the violated rule
 words). It also shows messages sent from outside the console. The run sheet is in
 [demo/README.md](demo/README.md). It runs on Docker Desktop's Kubernetes.
 
+## Routes shipped with the bus
+
+| Route | Source topic | On by default |
+| --- | --- | --- |
+| `manufacturing-schedule` | `mfg.schedule.output` (FBK manufacturing scheduler solution) | yes |
+| `agriculture-box-transport` | `agri.box.requests` (harvest-box transport request, the Sliding Work Sharing agriculture inputs) | no |
+
+A route that is off needs no topics. To switch one on, create its three topics (source,
+semantic, dead-letter) and set `SEMBUS_ENABLE_ROUTES` to its id, for example
+`SEMBUS_ENABLE_ROUTES=agriculture-box-transport`. The agriculture message format is in
+[artefacts/tests/agriculture/valid-box-request.json](artefacts/tests/agriculture/valid-box-request.json).
+
 ## Onboarding a new source topic
 
 1. Author a YARRRML mapping under `artefacts/mappings/<domain>/` and SHACL
@@ -171,7 +183,7 @@ words). It also shows messages sent from outside the console. The run sheet is i
    this file is never subscribed (S14) — this is the only step that changes
    what the pipeline touches.
 4. Add sample payloads under `artefacts/tests/<domain>/` and a test exercising
-   them (see `ManufacturingCaseTest` for the pattern).
+   them (see `ManufacturingCaseTest` or `AgricultureCaseTest` for the pattern).
 5. Bump `artefacts/manifest.yaml` and redeploy (S10 — no hot reload).
 
 ## Key design decisions

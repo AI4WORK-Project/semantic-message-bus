@@ -11,6 +11,7 @@ import eu.ai4work.semantic.support.TestArtefacts;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,6 +37,33 @@ class RoutingRegistryTest {
         assertThat(route.mappingFile()).exists();
         assertThat(route.shapesFile()).exists();
         assertThat(route.contextFile()).exists();
+    }
+
+    @Test
+    void theAgricultureRouteShipsSwitchedOff() {
+        Route route = RoutingRegistry.load(TestArtefacts.root()).routes().stream()
+                .filter(r -> r.id().equals("agriculture-box-transport")).findFirst().orElseThrow();
+
+        assertThat(route.enabled()).isFalse();
+        assertThat(route.sourceTopic()).isEqualTo("agri.box.requests");
+        assertThat(route.semanticTopic()).isEqualTo("agri.box.requests.semantic");
+        assertThat(route.mappingFile()).exists();
+    }
+
+    @Test
+    void enableRoutesSwitchesOnARouteTheFileLeavesOff() {
+        RoutingRegistry registry = RoutingRegistry.load(TestArtefacts.root(), Set.of("agriculture-box-transport"));
+
+        assertThat(registry.enabledRoutes()).extracting(Route::id)
+                .containsExactly("manufacturing-schedule", "agriculture-box-transport");
+    }
+
+    @Test
+    void enableRoutesRejectsAnUnknownRouteId() {
+        assertThatThrownBy(() -> RoutingRegistry.load(TestArtefacts.root(), Set.of("agriculture-typo")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("agriculture-typo")
+                .hasMessageContaining("agriculture-box-transport");
     }
 
     /** A route map with real, existing artefact files, so only the field under test can fail. */
